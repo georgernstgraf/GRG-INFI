@@ -2,7 +2,7 @@
    (Tufte-nah, druckfreundlich, hell/dunkel, keine externen Abhängigkeiten).
    Palette und Grundcharakter aus 3ahwii/assets/style.css; Dark-Theme,
    Toggle-Button und Print-Regeln ergänzt. Struktur (header.meta, .callout,
-   .baustein, details.lehrplan, footer.navi, Quiz Format 2.1,
+   .baustein, details.lehrplan, details.aufdeck, footer.navi, Quiz Format 2.1,
    .tabelle-scroll) aus GRG-PMM übernommen, auf die INFI-Palette gesetzt;
    die Altklassen (nav.breadcrumb, footer.lesson-foot, .quiz mit Radios)
    bleiben gültig, damit die älteren Lessons unverändert laufen. */
@@ -403,6 +403,21 @@ details.lehrplan summary {
 }
 details.lehrplan ul { margin: 0.6rem 0 0; padding-left: 1.2rem; }
 details.lehrplan li { margin: 0.25rem 0; }
+
+/* Aufdeck-Details in der Lesson (z. B. Schritt-für-Schritt) */
+details.aufdeck {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.6rem 1rem;
+  margin: 0.9rem 0;
+}
+details.aufdeck summary {
+  cursor: pointer;
+  margin: -0.1rem 0;
+}
+details.aufdeck[open] summary {
+  margin-bottom: 0.5rem;
+}
 
 footer.navi {
   border-top: 2px solid var(--line);

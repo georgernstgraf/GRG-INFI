@@ -208,6 +208,35 @@ Wurzel — und ein Beweis, dass eine Transaktion in einem Block steckt,
 braucht nur <code>log₂(n)</code> Hashes (der Logarithmus zur Basis 2, also die
 Zahl, mit der man 2 potenzieren muss, um auf n zu kommen). Bei 1024
 Transaktionen sind das 10 statt 1024.</p>
+<p>Den zweiten Nutzen — den <strong>Einschlussbeweis</strong> — macht sich
+vor allem ein Gerät zunutze, das den Block gar nicht besitzt: die
+<strong>Light-Wallet</strong> auf dem Handy. Sie lädt nur die
+Block-<em>Header</em> (80 Byte statt 1–2 MB) und kennt daraus die Wurzel.
+Will jemand beweisen, dass eine bestimmte Transaktion im Block steckt,
+schickt er nicht den ganzen Block, sondern nur die
+<strong>Geschwister-Hashes auf dem Weg zur Wurzel</strong>:</p>
+<pre><code>hA ─┐
+    ├─ hAB ─┐
+hB ─┘       │
+            ├─ <span class="cmt">merkle_root</span>  ← steht im Header
+hC ─┐       │
+    ├─ hCD ─┘
+hD ─┘
+<span class="cmt">↑ Beweis für hC: nur hD und hAB — zwei Hashes statt vier Blättern</span></code></pre>
+<p>Der Empfänger kennt die Wurzel aus dem Header und rechnet den Pfad von
+unten nach oben nach — zweimal gehasht, zweimal verglichen:</p>
+<details class="aufdeck">
+  <summary><strong>Schritt für Schritt: den Beweis nachrechnen</strong></summary>
+  <ol>
+    <li><code>h(hC + hD)</code> ergibt <code>hCD</code> ✓</li>
+    <li><code>h(hAB + hCD)</code> ergibt die Wurzel aus dem Header ✓</li>
+  </ol>
+  <p>Stimmt die Wurzel, war <code>hC</code> zwangsläufig drin: Ein einziges
+  gefälsches Blatt hätte auf jedem Nachrechn-Schritt abgebogen — und die
+  Wurzel hätte nicht gepasst. Deshalb genügen 10 Beweis-Hashes für einen
+  Block mit 1024 Transaktionen: 10 statt 1024 ist der Unterschied zwischen
+  „läuft auf dem Handy“ und „Festplatte voll“.</p>
+</details>
 
 <h3>Baustein 3 — Proof of Work</h3>
 <p>Der Block-Hash entsteht aus Index, Zeit, Vorgänger-Hash, Merkle-Wurzel und
@@ -261,6 +290,15 @@ Absicht des Verwahrers.</p>
       <label><input type="checkbox" name="sa-01-q5" value="1" data-richtig data-grund="Richtig — für einen Einschlussbeweis genügen die Geschwister-Hashes auf dem Weg zur Wurzel, also logarithmisch viele."> Sie erlaubt einen Einschlussbeweis mit wenigen Hashes</label>
       <label><input type="checkbox" name="sa-01-q5" value="2" data-grund="Falsch — die Wurzel verschlüsselt nichts; sie ist eine Prüfsumme über bereits öffentliche Daten."> Sie verschlüsselt die Transaktionen des Blocks</label>
       <label><input type="checkbox" name="sa-01-q5" value="3" data-richtig data-grund="Richtig — ein geänderter Betrag ändert das Transaktions-Hash und damit den Weg bis zur Wurzel."> Sie ändert sich, sobald ein Betrag im Block geändert wird</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Was braucht ein Einschlussbeweis für eine Transaktion in einem Block mit 1024 Transaktionen?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="sa-01-q22" value="0" data-richtig data-grund="Richtig — die Geschwister-Hashes auf dem Pfad zur Wurzel; log₂(1024) = 10."> Rund 10 Hashes, weil der Pfad zur Wurzel logarithmisch wächst</label>
+      <label><input type="checkbox" name="sa-01-q22" value="1" data-grund="Falsch — genau das würde der Merkle-Baum vermeiden; der Empfänger lädt den Block gar nicht, nur die Wurzel aus dem Header."> Den gesamten Block mit allen 1024 Transaktionen</label>
+      <label><input type="checkbox" name="sa-01-q22" value="2" data-grund="Falsch — der Empfänger vergleicht das Nachrechen-Ergebnis mit der Wurzel im Header, die er bereits kennt."> Die Wurzel aus dem Block, sonst ist der Vergleich unmöglich</label>
+      <label><input type="checkbox" name="sa-01-q22" value="3" data-grund="Falsch — ein Hash ist nicht umkehrbar; aus der Wurzel lässt sich keine Transaktion zurückrechnen."> Die Wurzel, aus der der Empfänger die Transaktion zurückrechnet</label>
     </div>
   </fieldset>
   <fieldset class="frage">
@@ -320,6 +358,30 @@ die man nicht fälschen, sondern nur aufwenden kann) oder das
 Coins als Pfand hinterlegen; verhält er sich regelwidrig, verliert er das Pfand
 — das nennt man <em>Slashing</em>). Beide Verfahren machen eine Stimme teuer,
 und genau das ist ihr Zweck.</p>
+<p>Diese Absprache setzt voraus, dass jeder mitmischen <em>darf</em>. Bitcoin
+und Ethereum sind <strong>öffentliche Ketten</strong>: Lesen, Transaktionen
+schicken, Blöcke erzeugen — alles ohne Erlaubnis. Die Alternative ist die
+<strong>berechtigte Kette</strong> (<em>Permissioned Chain</em>, z. B.
+Hyperledger Fabric): Eine Zulassungsverwaltung entscheidet, wer einen Knoten
+betreiben darf. Typischerweise sind das Organisationen, die einander kennen
+— oft Wettbewerber, die einander gerade deshalb nicht trauen.</p>
+<div class="callout">
+  <span class="label">Merke</span>
+  Die Berechtigung verändert die Angriffsfläche zweimal: Der
+  <strong>Sybil-Angriff verliert sein Ziel</strong>, weil ein erfundener
+  Knoten keine Zulassung bekommt — Schreibrechte kosten keine Rechenleistung,
+  sondern eine Zulassung. Und der <strong>51-%-Angriff mit
+  Hashrate entfällt</strong>, weil nicht Rechenzeit, sondern eine Vereinbarung
+  der Zugelassenen (z. B. Rundenwechsel oder Stimmenmehrheit) entscheidet. Der
+  Preis liegt woanders: Wer die Zulassung kontrolliert, kann Teilnehmer
+  ausschließen — man vertraut wieder einer Verwaltung, genau das, was die
+  öffentliche Kette vermeiden wollte.
+</div>
+<p>Genau diese Abwägung ist Beispiel 3 deiner Aufgabe: Der Sportverein hat
+<em>einen</em> Betreiber, dem man vertrauen kann — für ihn wäre eine
+berechtigte Kette meist verkappte Mehraufwand. Die Kühlkette hat 40
+Wettbewerber, die einen nachprüfbaren Beleg <em>nach außen</em> brauchen —
+dafür gibt es keine zentrale Datenbank, der alle vertrauen würden.</p>
 
 <div class="quiz" data-titel="Quiz: konsens-und-forks">
   <fieldset class="frage">
@@ -347,6 +409,15 @@ und genau das ist ihr Zweck.</p>
       <label><input type="checkbox" name="sa-01-q9" value="1" data-richtig data-grund="Richtig — ein Angreifer startet tausende Knoten (Sybil-Angriff) und hätte nach Köpfen die Mehrheit."> Ein Angreifer kann beliebig viele Knoten starten</label>
       <label><input type="checkbox" name="sa-01-q9" value="2" data-grund="Falsch — eine Gewichtung nach Rechenleistung ist die Lösung, nicht das Problem; sie macht Stimmen teuer."> Weil jede Stimme mit Rechenleistung gewichtet wird</label>
       <label><input type="checkbox" name="sa-01-q9" value="3" data-grund="Falsch — die Zahl der Knoten schwankt, aber das ist nicht der Grund; entscheidend ist, dass sie fälschbar ist."> Weil die Zahl der Knoten täglich schwankt</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Was folgt aus der Zulassung von Teilnehmern bei einer berechtigten Kette (Permissioned Chain)?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="sa-01-q23" value="0" data-richtig data-grund="Richtig — Schreibrechte braucht eine Zulassung; tausend erfundene Knoten nützen nichts."> Sybil-Angriffe verlieren ihr Ziel</label>
+      <label><input type="checkbox" name="sa-01-q23" value="1" data-richtig data-grund="Richtig — es zählt eine Vereinbarung der Zugelassenen, nicht Rechenzeit; deshalb fällt der 51-%-Angriff mit Hashrate weg."> Ein 51-%-Angriff über Rechenleistung entfällt</label>
+      <label><input type="checkbox" name="sa-01-q23" value="2" data-grund="Falsch — genau das ist der Preis der Berechtigung: Wer die Zulassung verwaltet, kann Teilnehmer ausschließen und hat wieder Zentralmacht."> Damit entsteht ein System ohne jede zentrale Kontrolle</label>
+      <label><input type="checkbox" name="sa-01-q23" value="3" data-grund="Falsch — die Daten selbst liegen unverändert in der Kette; geändert hat nur, wer überhaupt mitschreiben darf."> Damit dürfen Teilnehmer alte Blöcke bearbeiten</label>
     </div>
   </fieldset>
 </div>
@@ -656,6 +727,30 @@ darauf angelegt“.</p>
   <code>deno task test</code> — welcher Test entspricht deiner Rechnung aus
   Punkt 2?</li>
 </ol>
+<p>Falls du Deno nicht zur Hand hast, hier die Ausgabe eines Laufs zum
+Vergleich — deine Nonces und Hashes <em>sehen anders aus</em> (die Uhrzeit
+steckt im Block-Hash), aber die Fehlerbilder sind identisch:</p>
+<pre><code>1) Drei Blöcke anlegen (Schwierigkeit 3 → 3 Hex-Nullen)
+
+  Block 0: nonce=  883 hash=000788c29022…  (1 Tx)
+  Block 1: nonce= 1642 hash=000f02049440…  (2 Tx)
+  Block 2: nonce=  164 hash=0002dd0500f4…  (3 Tx)
+
+2) Prüfung der unveränderten Kette
+   ok=true · Blöcke=3 · Fehler=0
+
+3) Angriff: Betrag in Block 1 von 30 auf 9999 ändern
+   ok=false
+   · Block 1: merkle_root passt nicht zu den Transaktionen
+
+4) Reparaturversuch: Block 1 neu minen (Angreifer mit Rechenleistung)
+   Block 1 neu: nonce=3098 hash=00052e2a921d…
+   ok=false
+   · Block 2: prev_hash verweist nicht auf Block 1
+
+5) Fazit: Reparatur kostet Block 1 UND alle Folgeblöcke.
+   Genau das ist der Preis, den ein Angreifer zahlen muss.
+</code></pre>
 
 <hr>
 
