@@ -42,6 +42,7 @@ Intensität werden von der Lehrperson beurteilt.
 - **Klasse:** 3AHWII (3. Jahrgang, Abteilung Wirtschaftsingenieurwesen – Betriebsinformatik), SJ 2026/27
 - **Lehrperson:** Georg Graf (2 h/Woche) + Kollege (1 h/Woche) — Details: [`lehrplan/hwii/3HWII/README.md`](lehrplan/hwii/3HWII/README.md)
 - **Aktuelle Planung:** [`lehrplan/kompetenzmodule/km5.md`](lehrplan/kompetenzmodule/km5.md) · [`lehrplan/kompetenzmodule/km6.md`](lehrplan/kompetenzmodule/km6.md) · [`lehrplan/hwii/jg3-semesterplan-ws.md`](lehrplan/hwii/jg3-semesterplan-ws.md) · [`lehrplan/hwii/jg3-semesterplan-ss.md`](lehrplan/hwii/jg3-semesterplan-ss.md)
+- **Setup PostgreSQL (Windows):** [`POSTGRES-WINDOWS.md`](POSTGRES-WINDOWS.md) — Installer + SHA256, Dienst mit Autostart, localhost:5432, Stolperfallen
 
 ## Themen SJ 2025/26 (2AHWII, Archiv)
 
