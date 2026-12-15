@@ -1,8 +1,8 @@
 # 3AHWII – INFI (SJ 2026/27)
 
-## Aufgaben
+## Aufgaben bzw. Hausübungen
 
-- 2026-12-12: unterricht/SA-01-blockchain-als-datenbank/aufgabe.md
+- 2026-12-15: unterricht/SA-01-blockchain-als-datenbank/aufgabe.md
 - 2026-10-13: Drizzle-ORM-Projekt gründlich durchlesen → [2026-10-13_allerlei/](./2026-10-13_allerlei/)
 - 2026-10-06: Normalisierung 1NF–3NF, Umsetzung mit Prisma → [2026-10-06_normalformen/](./2026-10-06_normalformen/)
 - 2026-09-29: Node.js + Prisma 7 — Vorhersage, Setup, `Playlist` N:M, Reflexion → [2026-09-29_nodejs-prisma/](./2026-09-29_nodejs-prisma/)
