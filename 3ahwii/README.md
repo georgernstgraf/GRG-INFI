@@ -2,6 +2,7 @@
 
 ## Aufgaben bzw. Hausübungen
 
+- 2026-12-15: Postgres Server als Windows Service installieren, Installation dbeaver! Datenbank "blockchain" anlegen mit eigenem User und die Aufgabe mit der postgres machen. Für den Beleg dass HÜ gemacht wurde: pg_dump der Datenbank "blockchain" pushen.
 - 2026-12-15: unterricht/SA-01-blockchain-als-datenbank/aufgabe.md
 - 2026-10-13: Drizzle-ORM-Projekt gründlich durchlesen → [2026-10-13_allerlei/](./2026-10-13_allerlei/)
 - 2026-10-06: Normalisierung 1NF–3NF, Umsetzung mit Prisma → [2026-10-06_normalformen/](./2026-10-06_normalformen/)
