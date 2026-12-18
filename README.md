@@ -74,7 +74,7 @@ Eine detaillierte Aufschlüsselung findet sich im [Semesterplan](ARCHIV/2025-26-
 | `docs/ai/` | Session-Dokumentation (HANDOFF, STATE) |
 | `Leetcodes/` | SQL-LeetCode-Lösungen (EASY, z. B. Combine Two Tables, Duplicate Emails) |
 | `Unterlagen/` | Lehrmaterial: Datenbank-Buch, ERD-PDFs, SQL-Injection-Demo, MS-Access-Archiv, SQL-Referenz |
-| `sqlite-datenbanken/` | Gemeinsame SQLite-Datenbanken (w3schools, opentrivia) und Makefile zum Neuanlegen |
+| `sqlite-datenbanken/` | Gemeinsame SQLite-Datenbanken (w3schools, chinook-dbeaver, opentrivia) und Makefile zum Neuanlegen |
 | `_Experimente/` | Experimentelle Projekte: Jupyter/Pandas, Mermaid-ERD, Prisma, nmap |
 
 ### ARCHIV/2025-26-2ahwii/ – Unterrichtsordner (Archiv SJ 2025/26)
@@ -113,6 +113,7 @@ SQL-LeetCode-Probleme mit `init.sql` (Tabellen-Setup) und `sol.sql` (Lösung). E
 Gemeinsam genutzte SQLite-Datenbanken:
 
 - `w3schools.sqlite` – Übungsdatenbank (Northwind-Schema)
+- `chinook-dbeaver.db` – DBeaver-Sample-Datenbank (Chinook, Digitalshop: Artist/Album/Track/Invoice/InvoiceLine/…)
 - `opentrivia.db` – OpenTrivia-Fragen
 - `some_primes.db` – Primzahlen
 - `Makefile` – `make` legt w3schools neu an
