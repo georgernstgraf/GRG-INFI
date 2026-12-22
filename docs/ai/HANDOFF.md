@@ -1,5 +1,29 @@
 # HANDOFF
 
+**2026-12-22:** Prepared Lesson `unterricht/KM5-06-postgres-server-windows/`
+(90 min, 8 Lernquizze / 27 Fragen Format 2.1, `aufgabe.md` Beispiel 1–3,
+kohortenagnostisch, kein Beispielprojekt) — Issue **#27** (geschlossen;
+Sub-Issue von #7). Inhalt: SQLite-Welt → Cluster/Datenbank/Schema/Rolle · User
+vs. Rolle/Gruppenrolle · `listen_addresses` (Neustart!) · Windows-Firewall
+(Subnetz-Regel) · `pg_hba.conf` (erste Zeile gewinnt, Reload) · `GRANT`/`REVOKE`,
+Default Privileges, PUBLIC, RLS-Ausblick · Werkzeuge 2026 (pgAdmin 4 offiziell
++ im Installer, DBeaver, DataGrip, Beekeeper Studio, HeidiSQL, TablePlus,
+Adminer, psql; Azure Data Studio retired 28.02.2026). Szenario:
+Klassenzimmer-WLAN, Sitznachbar verbindet sich auf `192.168.21.33`.
+Listung in Root-`index.html`; `GLOSSAR.md` Abschnitt „PostgreSQL-Betrieb“ (30
+Einträge). **Drift behoben:** `POSTGRES-WINDOWS.md` behauptete, `psql` ohne
+`-h` versuche unter Windows einen Unix-Socket; libpq default ist dort
+`localhost` (PG-18-Doku) — Text und Stolperfallen-Zeile korrigiert.
+**Verifiziert:** SQL/Rollen/pg_hba/Default Privileges gegen temporären
+PostgreSQL-18.7-Cluster (inkl. `ALTER SYSTEM`+Neustart, `pg_reload_conf`,
+`GRANT`-Buchstaben inkl. `m`); Quiz headless 27/27 (Überprüfen → Färbung +
+Infokugeln → Nochmal versuchen), lokal + unter Pages-Basis
+`/GRG-INFI/`; Pre-Überlauf 0; Blindprobe per Subagent (keine blockierenden
+Befunde, Hinweise eingearbeitet). **Nicht ausführbar auf Linux:**
+PowerShell-/`New-NetFirewallRule`-/`Get-NetTCPConnection`-Befehle — gegen
+Microsoft-Doku geprüft, echte Windows-Probe steht aus. Offen: Beamer-Probe
+in echter Projektion.
+
 **2026-11-17:** Beide schulautonomen Lessons sprachlich nachgeschärft — Issue
 **#24**. Rund 40 vorausgesetzte Begriffe und Abkürzungen sind jetzt dort
 erklärt, wo sie hingehören, statt nur im Glossar zu stehen. **SA-02:** TAO

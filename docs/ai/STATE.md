@@ -1,8 +1,28 @@
 # Project State
 
-Current status as of 2026-11-17.
+Current status as of 2026-12-22.
 
 ## Current Focus
+
+**KM5-06 PostgreSQL-Server unter Windows (2026-12-22, Issue #27):** Prepared
+Lesson `unterricht/KM5-06-postgres-server-windows/` (90 min, 8 Lernquizze /
+27 Fragen Format 2.1, `aufgabe.md` Beispiel 1–3, kein Beispielprojekt).
+Inhalt: SQLite-Denken → Cluster/Datenbank/Schema/Rolle, Windows-Dienst,
+`listen_addresses`, Windows-Firewall (Subnetz-Regel), `pg_hba.conf`, Rollen vs.
+User, Gruppenrollen, `GRANT`/`REVOKE`, Default Privileges, PUBLIC, RLS-Ausblick,
+Werkzeuglandschaft 2026 (pgAdmin 4, DBeaver, DataGrip, Beekeeper Studio,
+HeidiSQL, TablePlus, Adminer, psql; Azure Data Studio retired 28.02.2026).
+Szenario: Klassenzimmer-WLAN, Sitznachbar verbindet sich per psql/GUI.
+Listung in Root-`index.html`, Glossar-Abschnitt „PostgreSQL-Betrieb“ (30
+Begriffe); `POSTGRES-WINDOWS.md`: falsche Aussage zum psql-Default-Host unter
+Windows korrigiert. Verifiziert: SQL/Rollen/pg_hba an temporärem
+PostgreSQL-18.7-Cluster; Quiz headless (27/27 klickbar); Blindprobe durch
+Subagent ohne blockierende Befunde; PowerShell-/Firewall-Befehle gegen
+Microsoft-Doku geprüft (auf Linux nicht ausführbar).
+**Offen:** Beamer-Probe in echter Projektion; Windows-Firewall-/Klassen-WLAN-
+Probe auf echter Hardware.
+
+Vorheriger Stand (2026-11-17).
 
 **Sprachliche Nachschärfung SA-01/SA-02 (2026-11-17, Issue #24):** Beide
 schulautonomen Lessons erklären ihre Fachbegriffe jetzt im Text, dort wo sie

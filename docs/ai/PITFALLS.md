@@ -72,3 +72,18 @@ Read this file carefully before making changes in affected areas.
 - **`sql`-Template inliniert Literale:** in `` sql`... > 180` `` steckt `180` als Text
   im SQL; parametrisiert werden nur Operator-Argumente (`eq`, `gt`, `limit`-Werte).
   Für parametrisierte Vergleiche Operatoren (`gt`) statt `sql`-Template verwenden.
+- **`listen_addresses` braucht einen Dienst-Neustart:** `ALTER SYSTEM SET listen_addresses = '*'`
+  schreibt in `postgresql.auto.conf`, aber `SHOW listen_addresses;` zeigt bis zum Neustart weiter
+  `localhost`; `SELECT pg_reload_conf()` ändert daran nichts. Verifiziert 2026-12-22 an
+  PostgreSQL 18.7. Für `pg_hba.conf` gilt dagegen: Reload genügt (`SELECT pg_reload_conf()` → `t`).
+- **`psql` 18.7 zeigt in `\du` keine „Member of“-Spalte:** Rollenmitgliedschaften
+  (`GRANT leser TO alice`) sind in der Ausgabe von `\du`/`\du+` nicht sichtbar (Ubuntu-Build,
+  geprüft 2026-12-22); als Nachweis Testlogin als Mitglied oder `pg_auth_members` nutzen. `\dp`
+  hat in PG 18 sechs Spalten und in `Access privileges` die Buchstaben `arwdDxtm` (`m` = MAINTAIN).
+- **Seit PostgreSQL 15 hat `PUBLIC` kein `CREATE` mehr auf Schema `public`:** Eine neue Rolle
+  bekommt beim `CREATE TABLE` ohne eigene Freigabe `permission denied for schema public`; `USAGE`
+  auf `public` hat `PUBLIC` weiterhin. `ALTER DEFAULT PRIVILEGES FOR ROLE app` gilt nur für
+  künftige Objekte von `app`, nicht rückwirkend und nicht für Tabellen anderer Rollen.
+- **Windows-`psql` ohne `-h`:** Default-Host von libpq ist unter Windows `localhost` (kein
+  Unix-Socket). Die frühere Gegenaussage in `POSTGRES-WINDOWS.md` war falsch und wurde am
+  2026-12-22 korrigiert (PostgreSQL-18-Doku, libpq `host`).
