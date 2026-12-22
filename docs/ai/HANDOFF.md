@@ -1,3 +1,11 @@
+---
+type: Handoff
+title: HANDOFF — GRG-INFI
+description: Offene Aufgaben und Sitzungsnotizen für die nächste Sitzung
+tags: [infi, handoff]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+status: stable
+---
 # HANDOFF
 
 **2026-12-22 (2) — Issue #28:** Nachtrag zu KM5-06: neuer Abschnitt 10

@@ -1,8 +1,35 @@
+---
+type: State
+title: STATE — GRG-INFI
+description: Aktueller Projektstatus — Fokus, abgeschlossene Zyklen, offene Punkte
+tags: [infi, status]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+status: stable
+sources:
+  - id: issue-29
+    resource: https://github.com/georgernstgraf/GRG-INFI/issues/29
+    title: Lernplattform: Docs-Seitenleisten aus Lesson-Manifest, Landing Page, Bootstrap-Nachrüstung KM5-01
+---
 # Project State
 
 Current status as of 2026-12-22.
 
 ## Current Focus
+
+**Lernplattform: Docs-Seitenleisten + Lesson-Manifest + Landing Page (2026-12-22, Issue #29 — closing):**
+`assets/lessons.js` (3 Gruppen, 10 Lessons, KM5 in Lernpfad-Reihenfolge) ist die Single Source of
+Truth; `assets/nav.js` (byte-identisch aus GRG-PMM #65) rendert Landing-Liste, linke Navigation
+und rechtes In-Page-TOC (native `<dialog>`, Standard zu, `.site-chrome`-Toggles); `assets/loader.js`
+lädt `lessons.js` vor `nav.js`; `assets/lesson.css` um den Docs-Panels-Block ergänzt (Print-
+Rücksetzer, `scrollbar-gutter: stable`); Root-`index.html` ist Landing Page (`#lesson-index`,
+No-JS-Hinweis, Referenz-Block bleibt); KM5-01-Inline-Bootstrap nachgerüstet (`theme.js,quiz.js`).
+Verifiziert: Manifest 3 Gruppen / 10 Lessons, `nav.js`-Diff ab `(function () {` leer, Loader je
+Lesson genau 1, `pages.yml` unverändert; Headless-Chrome-Prüfungen 1–11 je 34/34 grün lokal `/`
+und unter `/GRG-INFI/` (0 Konsolenfehler/fehlgeschlagene Requests); Pages-Deploy grün; Live-URL
+Landing/`nav.js`/`lessons.js` HTTP 200, Landing-Liste 10 Links/3 Gruppen, Lesson öffnet ☰ und ≡.
+**Offen:** Issue-Schluss durch den Orchestrator.
+
+Vorheriger Stand (2026-12-22).
 
 **KM5-06 PostgreSQL-Server unter Windows (2026-12-22, Issues #27/#28):**
 Prepared Lesson `unterricht/KM5-06-postgres-server-windows/` (90 min, 9 Lernquizze /

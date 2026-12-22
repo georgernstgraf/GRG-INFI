@@ -1,3 +1,15 @@
+---
+type: Architecture
+title: ARCHITECTURE — GRG-INFI
+description: Lebende Strukturkarte — Doku-Landschaft, Repo-Struktur, Asset-/Lernplattform-Aufbau
+tags: [infi, architecture, structure]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+status: stable
+sources:
+  - id: issue-29
+    resource: https://github.com/georgernstgraf/GRG-INFI/issues/29
+    title: Lernplattform: Docs-Seitenleisten aus Lesson-Manifest, Landing Page, Bootstrap-Nachrüstung KM5-01
+---
 # Architecture
 
 Living structural map of the system as of 2026-09-07.
@@ -32,6 +44,9 @@ Lehrplan-Doku (① offiziell / ② Schuladaption / ③ Unterricht) + PMM-Stil-Ja
 | `3ahwii/` | **Kohorten-Ordner SJ 2026/27** (konkrete Klasse): Hub `README.md`, Kohorten-Semesterplan `semesterplan-ws.md` (Vollkopie des Gerüsts + Abweichungen), UE-Ordner `YYYY-MM-DD_thema/` | konkretisiert `lehrplan/hwii/jg3-semesterplan-ws.md` (ADR 2026-09-14) |
 | `ARCHIV/2025-26-2ahwii/` | Unterrichtsmaterial SJ 2025/26 | archiviert |
 | `Beispielprojekte/` | Lauffähige Referenzprojekte zu den Prepared Lessons (KM5-01/KM5-02/KM5-03/KM6-01/KM6-02) | seit 2026-10-05; `unterricht/` bleibt codefrei (Skill `create-lesson`, Issue #8) |
+| `index.html` | **Landing Page** der Lernplattform: Kopf, Hinweis-Box, `<div id="lesson-index">`, Referenz-Block (`GLOSSAR.md`), Footer | die Lektionsliste rendert `assets/nav.js` aus dem Lesson-Manifest (seit #29) |
+| `assets/` | zentrale Lernplattform-Assets: `lesson.css`, `theme.js`, `quiz.js`, `loader.js`, `site.js`, `tables.js`, `github-pages-link.js`, **`lessons.js`** (Lesson-Manifest = Single Source of Truth), **`nav.js`** (Docs-Panels: Navigation links, TOC rechts, Landing-Liste) | Loader-Reihenfolge: `site.js`, `tables.js`, `github-pages-link.js`, `lessons.js`, `nav.js`; jede `lesson.html` bindet per Inline-Probe `assets/loader.js` genau einmal ein |
+| `unterricht/` | Prepared Lessons (`<PREFIX>-<NN>-<slug>/lesson.html` + Aufgabe) | jede getrackte `lesson.html` steht genau einmal in `assets/lessons.js`; Standalone-Seiten ohne Loader bleiben ohne Leisten |
 | `Leetcodes/`, `sqlite-datenbanken/`, `Unterlagen/`, `_Experimente/` | Übungen, DBs, Material, Spielwiese | unverändert |
 
 ## Knowledge Files (`docs/ai/`)

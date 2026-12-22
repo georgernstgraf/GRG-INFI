@@ -24,6 +24,13 @@ Key technologies:
 - `_Experimente/`: Experimental projects and prototyping.
 - `Beispielprojekte/`: Lauffähige Referenzprojekte zu den Prepared Lessons (KM5-01, KM5-02, KM5-03, KM6-01, KM6-02), außerhalb des `unterricht/`-Ordners. `unterricht/` enthält ausschließlich Unterrichtsmaterial (HTML/Markdown + `assets/`), keinen lauffähigen Code (Skill `create-lesson`, Issue #8).
 
+### Lernplattform (Lesson-Manifest)
+
+- `assets/lessons.js` ist die **einzige Quelle** der Lesson-Liste (Pfad, Titel, Ein-Zeiler, Gruppe). Neue Lessons werden dort eingetragen — nicht mehr in `index.html`.
+- Die Root-`index.html` ist die Landing Page; die Lesson-Liste (`#lesson-index`) und die linke Navigations-Leiste rendert `assets/nav.js` aus dem Manifest (rechtes TOC auf Lesson-Seiten).
+- Zentrale Assets: `lesson.css`, `theme.js`, `quiz.js`, `loader.js`, `site.js`, `tables.js`, `github-pages-link.js`, `lessons.js`, `nav.js`. `assets/loader.js` lädt `site.js`, `tables.js`, `github-pages-link.js`, `lessons.js`, `nav.js` (Manifest vor Logik).
+- Jede `lesson.html` braucht den Inline-Bootstrap auf `assets/loader.js`; Details und Konventionen in `docs/ai/CONVENTIONS.md`.
+
 ---
 
 ## Knowledge Bootstrap

@@ -1,3 +1,11 @@
+---
+type: History Archive
+title: HISTORY — GRG-INFI
+description: Append-only-Archiv abgelöster Entscheidungen und aus aktiven Dateien entfernter Einträge
+tags: [infi, knowledge, history, audit]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+status: stable
+---
 # History
 
 Chronological archive of superseded decisions and pruned entries.

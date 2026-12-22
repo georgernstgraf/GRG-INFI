@@ -1,3 +1,11 @@
+---
+type: Domain Notes
+title: DOMAIN — GRG-INFI
+description: Fachliche und organisatorische Domänenregeln (Lehrplan, SWP-Verbund)
+tags: [infi, domain, lehrplan]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+status: stable
+---
 # Domain Knowledge
 
 Business rules and domain relationships not obvious from code.

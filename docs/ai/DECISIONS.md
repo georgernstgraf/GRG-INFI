@@ -1,3 +1,15 @@
+---
+type: Decisions
+title: DECISIONS — GRG-INFI
+description: Aktive Entscheidungen — Lehrplan-Layout, ORM/Runtime, Beispielprojekte, Lernplattform
+tags: [infi, entscheidungen, lessons, pages]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+status: stable
+sources:
+  - id: issue-29
+    resource: https://github.com/georgernstgraf/GRG-INFI/issues/29
+    title: Lernplattform: Docs-Seitenleisten aus Lesson-Manifest, Landing Page, Bootstrap-Nachrüstung KM5-01
+---
 # Decisions
 
 Active architectural and technical decisions still in force.
@@ -166,3 +178,23 @@ Superseded decisions are relocated to HISTORY.md.
   `3ahwii/**`, `unterricht/**` nachgezogen; Link-Check 0 gebrochen. Die generische `lehrplan`-Regel
   macht andere Fach-Repos (z. B. GRG-SWP mit `lehrplan/swp-hwii/`) zu Befunden — Folge-Migration
   **pro Repo**, nicht Teil dieses ADR.
+
+## 2026-12-22: Docs-Seitenleisten aus Lesson-Manifest; Navigator wird Landing Page (#29)
+
+- **Choice**: Die Lernplattform bekommt das Docs-Sidebar-Pattern aus GRG-PMM (#65): links die
+  globale Lesson-Navigation, rechts das In-Page-TOC (h2+h3) — zwei klappbare Overlay-Panels
+  (natives `<dialog>` + `showModal()`, Standard zu, immer sichtbare Toggles in `.site-chrome`).
+  Datenquelle ist das neue Lesson-Manifest `assets/lessons.js` (3 Gruppen, 10 Lessons, KM5 im
+  Lernpfad, nicht numerisch); Root-`index.html` wird zur Landing Page, deren Liste
+  `assets/nav.js` aus dem Manifest rendert. Neue Lessons werden im Manifest eingetragen.
+- **Why**: (1) Beamer-Nutzung: zugeklappte Panels halten die 42rem-Lesespalte frei; Overlay statt
+  Push vermeidet die `tables.js`-Neumessung. (2) Eine Quelle für Landing, Sidebar und
+  Scrollspy-Markierung; die Manifest-Probe prüft Existenz und Gegenprobe. (3) Gating über
+  dekodierten Pfadvergleich gegen `__SITE_ROOT__`: Landung und `unterricht/` bekommen Toggles,
+  TOC und `aria-current="page"` nur bei exaktem Manifest-Treffer; Kohorten-/Standalone-Seiten
+  bleiben unangetastet.
+- **Tradeoff**: Die Landing-Liste erfordert JavaScript (No-JS bekommt einen Hinweis); natives
+  `<dialog>` setzt `HTMLDialogElement` voraus (Altbrowser behalten das alte Layout); der
+  mobile Scroll-Lock mit `overflow: hidden` ist auf iOS nicht wasserdicht (akzeptiert).
+  `unterricht/KM5-01-nodejs-prisma/lesson.html` bekam dafür den Inline-Bootstrap
+  (`theme.js,quiz.js`) nachgerüstet; altersgemäßes Radio-Quiz bleibt über `quiz.js` lauffähig.

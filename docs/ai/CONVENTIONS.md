@@ -1,3 +1,15 @@
+---
+type: Conventions
+title: CONVENTIONS — GRG-INFI
+description: Doku- und Lernplattform-Konventionen: Lehrplan-Layout, Unterrichtsmaterial, Lesson-Manifest
+tags: [infi, conventions]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+status: stable
+sources:
+  - id: issue-29
+    resource: https://github.com/georgernstgraf/GRG-INFI/issues/29
+    title: Lernplattform: Docs-Seitenleisten aus Lesson-Manifest, Landing Page, Bootstrap-Nachrüstung KM5-01
+---
 # Conventions
 
 Coding patterns, naming rules, and style agreements for this project.
@@ -27,6 +39,26 @@ Follow these without question. Do not deviate unless explicitly told.
 - Lauffähige Beispielprojekte liegen **außerhalb** `unterricht/`, im Root-Ordner `Beispielprojekte/`.
 - Lessons verweisen per relativem Link auf ihr Beispielprojekt (`../../Beispielprojekte/<slug>/`)
   und duplizieren keinen Projektcode; Code-Beispiele im `lesson.html` sind Lehrmaterial.
+
+## Lernplattform (Lesson-Manifest)
+
+- `assets/lessons.js` ist die **einzige Quelle** der Lesson-Liste (Gruppen + je Lesson `path`,
+  `title`, `blurb`, `group`). Neue Lessons werden im **Manifest** eingetragen — nicht mehr in
+  `index.html`.
+- Root-`index.html` ist die **Landing Page**; die Lesson-Liste (`#lesson-index`) und die linke
+  Navigations-Leiste rendert `assets/nav.js` aus dem Manifest. Das In-Page-TOC rechts gibt es nur
+  bei exaktem Manifest-Treffer unter `unterricht/`; Kohorten- und Standalone-Seiten bleiben ohne
+  Toggles.
+- Zentrale Assets: `lesson.css`, `theme.js`, `quiz.js`, `loader.js`, `site.js`, `tables.js`,
+  `github-pages-link.js`, `lessons.js`, `nav.js`. `assets/loader.js` lädt nach den Seiten-Assets
+  `site.js`, `tables.js`, `github-pages-link.js`, `lessons.js`, `nav.js` (Manifest vor Logik).
+- Manifest-Einträge: `path` genau ein Pfad pro Zeile in doppelten Anführungszeichen, Form
+  `unterricht/<lesson>/lesson.html`, relativ zum Repo-Root; `blurb` ist Klartext (`nav.js` setzt
+  `textContent`, HTML-Markup erscheint wörtlich); `group` muss in `window.SITE.lessonGroups`
+  definiert sein.
+- `assets/nav.js` wird aus GRG-PMM übernommen: Code ab `(function () {` byte-identisch, nur der
+  Kopfkommentar nennt Repo und Herkunft; Muster-Änderungen entstehen zuerst in GRG-PMM.
+- Die KM5-Reihenfolge im Manifest ist der Lernpfad, nicht numerisch — so lassen.
 
 ## Semesterplan-Format
 

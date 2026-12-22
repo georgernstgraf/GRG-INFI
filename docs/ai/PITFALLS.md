@@ -1,3 +1,15 @@
+---
+type: Pitfalls
+title: PITFALLS — GRG-INFI
+description: Hard-won failure knowledge — CDP-/Messfallen, Inline-Bootstrap, Quiz, PostgreSQL, Drizzle
+tags: [infi, pitfalls, lessons]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+status: stable
+sources:
+  - id: issue-29
+    resource: https://github.com/georgernstgraf/GRG-INFI/issues/29
+    title: Lernplattform: Docs-Seitenleisten aus Lesson-Manifest, Landing Page, Bootstrap-Nachrüstung KM5-01
+---
 # Pitfalls
 
 Things that do not work, subtle bugs, and non-obvious constraints.
@@ -87,3 +99,19 @@ Read this file carefully before making changes in affected areas.
 - **Windows-`psql` ohne `-h`:** Default-Host von libpq ist unter Windows `localhost` (kein
   Unix-Socket). Die frühere Gegenaussage in `POSTGRES-WINDOWS.md` war falsch und wurde am
   2026-12-22 korrigiert (PostgreSQL-18-Doku, libpq `host`).
+- **Drucken mit offenem Panel schneidet nach Seite 1 ab (2026-12-22, #29).** Der Scroll-Lock der
+  Docs-Sidebars setzt `overflow: hidden` am `<html>` — beim Drucken bricht das Paging nach der
+  ersten Seite ab. `lesson.css` setzt im `@media print` den Lock zurück
+  (`html.site-locked { overflow: visible; scrollbar-gutter: auto }`) und versteckt Panels/Toggles.
+  Zweitfall: Lock **ohne** `scrollbar-gutter: stable` lässt die Spalte um die Scrollbreite springen
+  und `tables.js` misst nicht neu (es horcht nur auf `resize`/`fonts.ready`).
+- **Headless-Chrome-Screenshot malt fixe Elemente über den Modal-Top-Layer (2026-12-22, #29).**
+  In `--headless=new --screenshot`-Captures stehen `.site-chrome`-Toggles und Badge scheinbar
+  **über** dem offenen `<dialog>` (inkl. Backdrop). Das ist ein Capture-Artefakt:
+  `dialog.matches(":modal")` war `true`, der Fokus saß im Panel (`document.activeElement`).
+  Top-Layer-Behauptungen per `:modal`/DOM-Check verifizieren, nicht per Screenshot.
+- **`documentElement.scrollWidth === innerWidth` gilt nur ohne klassische Scrollleiste
+  (2026-12-22, #29).** Bei 1440-px-Headless-Messung mit klassischer Scrollleiste ist
+  `scrollWidth` = `clientWidth` = 1425, `innerWidth` = 1440 — kein Horizontal-Überlauf, aber der
+  strikte Vergleich schlägt fehl. Überlauf gegen `clientWidth` prüfen (bzw. mit Mobil-Emulation
+  375 px messen, wo die Scrollleiste overlay ist).
