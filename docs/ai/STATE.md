@@ -3,9 +3,12 @@ type: State
 title: STATE — GRG-INFI
 description: Aktueller Projektstatus — Fokus, abgeschlossene Zyklen, offene Punkte
 tags: [infi, status]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:58:25Z }
 status: stable
 sources:
+  - id: issue-30
+    resource: https://github.com/georgernstgraf/GRG-INFI/issues/30
+    title: "Lernplattform: ☰ auf der Landing Page öffnet das Menü nicht (fehlender Null-Schutz in assets/nav.js)"
   - id: issue-29
     resource: https://github.com/georgernstgraf/GRG-INFI/issues/29
     title: Lernplattform: Docs-Seitenleisten aus Lesson-Manifest, Landing Page, Bootstrap-Nachrüstung KM5-01
@@ -15,6 +18,17 @@ sources:
 Current status as of 2026-12-22.
 
 ## Current Focus
+
+**Lernplattform: Null-Schutz in `assets/nav.js` (2026-12-22, Issue #30 — closing):**
+`panelVerdrahten` prüft `anderes.dialog` jetzt vor jedem Zugriff
+(`anderes && anderes.dialog && anderes.dialog.open`); damit öffnet ☰ auf der Landing Page (nur
+linkes Panel, `tocDialog === null`) das Menü als `:modal`, statt an einem `TypeError` zu scheitern.
+`assets/nav.js`-Code ab `(function () {` ist byte-identisch zu GRG-SWP. Verifiziert: Landung ☰
+(`#site-nav.open`, `:modal`, 10 `.nav-liste`-Links, Esc/Fokus) und Lesson ☰/≡ lokal (`/`: 13/13 +
+34/34 Regression) und live unter `/GRG-INFI/` (13/13 + 34/34), 0 Konsolenfehler; Pages-Deploy
+grün (`15235b3`). **Offen:** Issue-Schluss durch den Orchestrator.
+
+Vorheriger Stand (2026-12-22, Issue #29 — closing).
 
 **Lernplattform: Docs-Seitenleisten + Lesson-Manifest + Landing Page (2026-12-22, Issue #29 — closing):**
 `assets/lessons.js` (3 Gruppen, 10 Lessons, KM5 in Lernpfad-Reihenfolge) ist die Single Source of

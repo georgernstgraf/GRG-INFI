@@ -3,9 +3,12 @@ type: Pitfalls
 title: PITFALLS — GRG-INFI
 description: Hard-won failure knowledge — CDP-/Messfallen, Inline-Bootstrap, Quiz, PostgreSQL, Drizzle
 tags: [infi, pitfalls, lessons]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:51:29Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:58:25Z }
 status: stable
 sources:
+  - id: issue-30
+    resource: https://github.com/georgernstgraf/GRG-INFI/issues/30
+    title: "Lernplattform: ☰ auf der Landing Page öffnet das Menü nicht (fehlender Null-Schutz in assets/nav.js)"
   - id: issue-29
     resource: https://github.com/georgernstgraf/GRG-INFI/issues/29
     title: Lernplattform: Docs-Seitenleisten aus Lesson-Manifest, Landing Page, Bootstrap-Nachrüstung KM5-01
@@ -110,6 +113,17 @@ Read this file carefully before making changes in affected areas.
   **über** dem offenen `<dialog>` (inkl. Backdrop). Das ist ein Capture-Artefakt:
   `dialog.matches(":modal")` war `true`, der Fokus saß im Panel (`document.activeElement`).
   Top-Layer-Behauptungen per `:modal`/DOM-Check verifizieren, nicht per Screenshot.
+- **`panelVerdrahten` braucht Null-Schutz für ein fehlendes zweites Panel (2026-12-22, #30).**
+  Die Landing Page hat nur das linke Panel, `start()` übergibt aber `{ dialog: tocDialog }` mit
+  `tocDialog === null`. Ungeschützt gewinnt `anderes.dialog.open` → `TypeError` schon beim Klick
+  auf ☰, **bevor** `showModal()` läuft: das Menü öffnet nie, und die Konsole bleibt beim Laden
+  sauber (Fehler erst beim Klick). Verbindliche Form: `var offen = (dialog.open) || (anderes &&
+  anderes.dialog && anderes.dialog.open);` und `if (anderes && anderes.dialog &&
+  anderes.dialog.open) { anderes.dialog.close(); }` — byte-identisch in GRG-PMM, GRG-SWP,
+  GRG-INFI und GRG-WMC. Prüfbefehl (CDP auf der Landing Page): Klick auf `#site-nav-toggle` →
+  `#site-nav.open === true`, `#site-nav.matches(":modal") === true`, `.nav-liste a` = Lesson-Zahl,
+  keine `Runtime.exceptionThrown`; statisch
+  `diff <(sed -n '/^(function () {/,$p' assets/nav.js) <(sed -n '/^(function () {/,$p' ../GRG-SWP/assets/nav.js)` = leer.
 - **`documentElement.scrollWidth === innerWidth` gilt nur ohne klassische Scrollleiste
   (2026-12-22, #29).** Bei 1440-px-Headless-Messung mit klassischer Scrollleiste ist
   `scrollWidth` = `clientWidth` = 1425, `innerWidth` = 1440 — kein Horizontal-Überlauf, aber der
