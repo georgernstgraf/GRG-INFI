@@ -110,6 +110,115 @@ In Drizzle by default (sichtbar in `.toSQL().params`).
 nur ein Query-Objekt (Promise); ausgeführt wird erst bei `await`.
 *Meiden*: „die Query läuft beim Aufbau schon“.
 
+## PostgreSQL-Betrieb (KM5)
+
+**Cluster (PostgreSQL)** — Eine laufende PostgreSQL-Server-Instanz mit ihrem
+Datenverzeichnis. Ein Cluster enthält mehrere Datenbanken; Rollen sind über
+den ganzen Cluster bekannt. *Meiden*: „Server = Datenbank“ — der Server ist der
+Dienst, die Datenbank ist ein Bestandteil davon.
+
+**Datenbank (PostgreSQL)** — Benannte Datenbank innerhalb eines Clusters
+(z. B. `blockchain`, `postgres`, `template1`); eine Verbindung gilt immer genau
+einer Datenbank. *Meiden*: „Datenbank = Schema“ — die Datenbank enthält Schemas.
+
+**Schema** — Ordnungsebene innerhalb einer Datenbank für Tabellen, Views,
+Sequenzen usw.; Standard ist `public`. *Meiden*: „Schema = Datenbank“.
+
+**template1** — Vorlage, aus der `CREATE DATABASE` eine neue Datenbank kopiert;
+nicht als Arbeitsdatenbank benutzen. *Meiden*: „template1 ist eine normale
+Datenbank“.
+
+**Datenbank postgres** — Wartungsdatenbank des Administrators; sie heißt wie
+der Superuser `postgres`, ist aber kein Pflicht-Ablageort für Anwendungsdaten.
+*Meiden*: eigene Tabellen „einfach in postgres“ anlegen.
+
+**Rolle** — Cluster-weites Konto oder Rechtebündel in PostgreSQL. Eine Rolle
+kann Objekte besitzen, Rechte tragen und Mitglied anderer Rollen sein.
+*Meiden*: „Rolle gilt nur in einer Datenbank“ — Rechte an Objekten schon.
+
+**User (PostgreSQL)** — Kurzform für eine Rolle mit dem Attribut `LOGIN`;
+`CREATE USER` ist gleichbedeutend mit `CREATE ROLE ... LOGIN`. *Meiden*:
+„User und Rolle sind verschiedene Objekte“.
+
+**Gruppenrolle** — Rolle ohne `LOGIN`, die Rechte bündelt und an Mitglieder
+vergeben wird (`CREATE ROLE leser NOLOGIN; GRANT leser TO alice;`).
+*Meiden*: „Gruppenrolle ist ein eigener Objekttyp“.
+
+**Rollenmitgliedschaft** — `GRANT rolle TO benutzer;` macht `benutzer` zum
+Mitglied und lässt ihn die Rechte der Rolle erben. *Meiden*: „Mitgliedschaft
+kopiert die Rechte einmalig“.
+
+**SUPERUSER** — Rollenattribut, das alle Rechteprüfungen umgeht; der
+Installer-Superuser ist `postgres`. Anwendungen nutzen eigene Rollen ohne
+SUPERUSER. *Meiden*: „die App verbindet sich als postgres“.
+
+**Owner** — Eigentümerin eines Objekts bzw. einer Datenbank; sie darf das
+Objekt verwalten und Rechte vergeben. *Meiden*: „Owner braucht zusätzlich
+GRANT für die eigenen Tabellen“.
+
+**DCL (Data Control Language)** — Spracheil der Datenbank für Rechte und
+Zugriff: `GRANT`, `REVOKE`, Rollen. In SQLite nicht vorhanden (nur
+Dateisystemrechte). *Meiden*: „DCL ist nur ein Anhang von DDL“.
+
+**GRANT / REVOKE** — `GRANT` vergibt ein Recht an einer Rolle (oder an
+`PUBLIC`), `REVOKE` nimmt es zurück. Rechte an Tabellen gelten nur in der
+Datenbank, in der sie vergeben wurden. *Meiden*: „GRANT gilt cluster-weit“.
+
+**PUBLIC** — Pseudonym für alle Rollen; kein eigenes Konto. Standardmäßig hat
+PUBLIC `CONNECT` auf jede Datenbank und `USAGE` auf `public`; seit PostgreSQL
+15 nicht mehr `CREATE` auf `public`. *Meiden*: „PUBLIC ist eine anzulegende
+Rolle“.
+
+**USAGE ON SCHEMA** — Recht, Objekte eines Schemas aufzulösen; ohne es wirkt
+ein Tabellen-Grant nicht. *Meiden*: „Schema-Rechte sind optional“.
+
+**CREATE ON SCHEMA** — Recht, neue Objekte in einem Schema anzulegen; in
+`public` seit PostgreSQL 15 nicht mehr an PUBLIC vergeben. *Meiden*:
+„Wer SELECT darf, darf auch Tabellen anlegen“.
+
+**Default Privileges** — `ALTER DEFAULT PRIVILEGES FOR ROLE ... IN SCHEMA ...
+GRANT ...` legt Rechte für künftig von dieser Rolle angelegte Objekte fest;
+nicht rückwirkend. *Meiden*: „`GRANT ON ALL TABLES` erfasst auch neue Tabellen“.
+
+**Row-Level Security (RLS)** — Policies pro Tabelle und Rolle, die festlegen,
+welche Zeilen sichtbar oder änderbar sind — zusätzlich zu den Tabellenrechten.
+*Meiden*: „RLS ersetzt GRANT oder pg_hba.conf“.
+
+**listen_addresses** — PostgreSQL-Einstellung, an welche IP-Interfaces der
+Server seinen Port bindet; Default `localhost`, `'*'` = alle Interfaces
+(`0.0.0.0`, `::`). Wird nur beim Serverstart gelesen. *Meiden*: „Reload reicht
+für listen_addresses“.
+
+**pg_hba.conf** — Datei mit den Anmelderegeln (Verbindungstyp, Datenbank,
+Rolle, Quelladresse, Methode); erste passende Zeile gewinnt; Änderung per
+Reload. *Meiden*: „pg_hba.conf per ALTER SYSTEM ändern“.
+
+**SCRAM-SHA-256** — Standard-Authentifizierungsverfahren in PostgreSQL: der
+Server schickt eine Zufallsaufgabe, der Client antwortet mit einem Hash; das
+Passwort geht nie über die Leitung. *Meiden*: „Passwort wird im Klartext
+gesendet“.
+
+**trust (pg_hba)** — Authentifizierungsmethode ohne Passwort: jeder, der die
+Adresse erreicht, kommt hinein; im Netz nie verwenden. *Meiden*: „trust ist
+bequem fürs Klassenzimmer“.
+
+**Drei Tore (PostgreSQL-Freigabe)** — Eine Verbindung von außen muss drei
+Schichten passieren: Dienst lauscht (`listen_addresses`), Firewall lässt durch
+(TCP 5432), `pg_hba.conf` plus Rolle/Passwort erlaubt die Anmeldung.
+*Meiden*: „Port offen = Datenbank offen“.
+
+**pgAdmin 4** — Offizielles PostgreSQL-Administrationswerkzeug (PostgreSQL
+License), beim EDB-Windows-Installer dabei; Objektbaum, Rollen, Grant Wizard,
+Backup/Restore, Query Tool. *Meiden*: „pgAdmin III“ — Altbestand.
+
+**pg_dump** — Offizielles Kommandozeilenwerkzeug für einen logischen
+Backup-Dump einer PostgreSQL-Datenbank (`-f dump.sql`). *Meiden*: „pg_dump ist
+ein Kopieren der Datenbankdateien“.
+
+**Azure Data Studio** — Microsofts Datenbank-Client, am 28. Februar 2026
+endgültig eingestellt; keine Updates oder Sicherheitskorrekturen mehr.
+*Meiden*: „aktuelle Empfehlung für PostgreSQL unter Windows“.
+
 ## Blockchain und verteilte Datenbanken (SA-01, Anschluss KM5/KM9)
 
 **Blockchain** — Append-only-Kette von Blöcken, in der jeder Block den Hash

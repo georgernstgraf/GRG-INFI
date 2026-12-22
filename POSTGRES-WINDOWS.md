@@ -69,9 +69,11 @@ psql -h localhost -U postgres -d postgres   # Passwort aus Schritt 1 eingeben
 In der psql-Shell `SELECT version();` eintippen — erscheint `PostgreSQL 18…`,
 ist alles fertig. Verlassen mit `\q`.
 
-> **Windows-Besonderheit:** immer `psql -h localhost …` mitgeben. Ohne `-h`
-> versucht psql eine Socket-Verbindung wie unter Linux — die gibt es unter
-> Windows nicht, die Meldung ist dann verwirrend.
+> **Windows-Besonderheit:** Immer `psql -h localhost …` mitgeben. Unter Windows
+> ist `localhost` zwar der Standard-Host von libpq, aber ohne `-h` ist nicht
+> sichtbar, dass TCP gemeint ist — und sobald der Server auf einer anderen
+> Adresse lauscht oder du einen anderen Rechner ansprichst, brauchst du die
+> Angabe ohnehin.
 
 ## Schritt 3 — Eigene Datenbank anlegen (empfohlen)
 
@@ -108,7 +110,7 @@ net start postgresql-x64-18
 |---|---|---|
 | Server läuft heute, aber nach Reboot nicht | Dienst-Starttyp steht auf *Manuell* | `Set-Service postgresql-x64-18 -StartupType Automatic` (PowerShell als Admin) |
 | `Test-NetConnection` schlägt fehl | Port belegt (alter XAMPP/Postgres-Rest) | `netstat -ano \| findstr 5432` — anderen Prozess beenden oder Installer mit anderem Port wiederholen |
-| `psql: error: could not connect` ohne `-h` | fehlender `-h localhost` (siehe oben) | immer `psql -h localhost -U postgres …` |
+| `psql: error: could not connect` | falscher Host, Dienst aus oder falscher Port | `Get-Service postgresql*` prüfen und `psql -h localhost -U postgres …` mit explizitem Host verwenden |
 | Passwort vergessen | — | Einzelbenutzermodus, siehe oben |
 | Installer meldet „user already exists" | alte Postgres-Installation vorhanden | erst deinstallieren oder anderen Dienstnamen wählen |
 

@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lektion KM5-06 · PostgreSQL-Server unter Windows</title>
+<script>(function(){var s=location.pathname.split("/");s.pop();(function t(){if(!s.length)return;var r=s.join("/")+"/",e=document.createElement("script");e.src=r+"assets/loader.js";e.setAttribute("data-css","lesson.css");e.setAttribute("data-js","theme.js,quiz.js");e.onerror=function(){s.pop();t()};e.onload=function(){if(!window.__SITE_ROOT__){s.pop();t()}};document.head.appendChild(e)})()})();</script>
+</head>
+<body>
+
+<header class="meta">
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">Dunkel</button>
+  <span class="kicker">Lektion KM5-06 · Datenbanken · Betrieb &amp; Benutzerverwaltung</span>
+  <h1>PostgreSQL-Server unter Windows</h1>
+  <p class="subtitle">Drei Tore zwischen dir und dem Server deiner Sitznachbarin —
+  und Rollen, die in allen Datenbanken gelten.</p>
+</header>
+
+<nav class="breadcrumb">Prepared Lesson KM5-06 · PostgreSQL 18 unter Windows ·
+Klassen-WLAN · psql, pgAdmin 4, DBeaver</nav>
+
+<div class="callout">
+  <span class="label">Lektüre</span>
+  <ul>
+    <li><strong>Begriffe nachschlagen:</strong> Fachbegriffe stehen im
+    <a href="https://github.com/georgernstgraf/GRG-INFI/blob/main/GLOSSAR.md">GLOSSAR.md</a>,
+    Abschnitt „PostgreSQL-Betrieb“. Was hier im Text erklärt wird, findest du dort
+    in einem Satz wieder.</li>
+    <li>Installationsanleitung für lokalen Betrieb:
+    <a href="https://github.com/georgernstgraf/GRG-INFI/blob/main/POSTGRES-WINDOWS.md">POSTGRES-WINDOWS.md</a>
+    (Installer, SHA256, Dienst, <code>localhost:5432</code>) — heute erweitern wir
+    sie um Netzwerk, Firewall und Rechte.</li>
+    <li>PostgreSQL 18 Doku:
+    <a href="https://www.postgresql.org/docs/18/runtime-config-connection.html">Verbindungen
+    (<code>listen_addresses</code>)</a>,
+    <a href="https://www.postgresql.org/docs/18/auth-pg-hba-conf.html"><code>pg_hba.conf</code></a>,
+    <a href="https://www.postgresql.org/docs/18/user-manag.html">Rollen und Rechte</a>.</li>
+    <li>KM-Bezug:
+    <a href="https://github.com/georgernstgraf/GRG-INFI/blob/main/lehrplan/kompetenzmodule/km5.md">KM5-Steckbrief</a>
+    — Benutzerverwaltung/DCL, in SQLite nur eingeschränkt abbildbar.</li>
+  </ul>
+</div>
+
+<h2>1. Die Einstiegsfrage</h2>
+<p>Ihr sitzt im Klassenzimmer-WLAN. Auf deinem Laptop läuft PostgreSQL, und
+deine Sitznachbarin will sich mit <code>psql</code> oder pgAdmin verbinden.</p>
+<pre><code><span class="cmt"># auf dem Nachbargerät (192.168.21.2)</span>
+psql -h 192.168.21.33 -U postgres -l
+
+<span class="out">psql: error: connection to server at "192.168.21.33",
+port 5432 failed: FATAL:  kein pg_hba.conf-Eintrag für Host
+"192.168.21.2", Benutzer "postgres", Datenbank "postgres",
+keine Verschlüsselung</span></code></pre>
+<p>Diese Meldung klingt nach einem einzigen Fehler. Tatsächlich sagt sie mehr:
+Die TCP-Verbindung ist <strong>angekommen</strong>, die Firewall hat sie also
+durchgelassen. Der Server antwortet sogar namentlich. Erst die letzte Instanz
+— der Verbindungsfilter <code>pg_hba.conf</code> — verweigert den Eintrag.</p>
+<div class="callout tipp">
+  <span class="label">Die Frage dieser Lektion</span>
+  Welche Tore muss eine Verbindung passieren, damit jemand von einem anderen
+  Gerät auf deinen PostgreSQL-Server kommt — und wie öffnest du sie
+  <strong>gezielt</strong>, ohne deinen Server offen ins Netz zu stellen?
+</div>
+<p>Du kennst SQLite als Datei: eine Datei öffnen, Ende. Heute kommt die
+Server-Seite dazu — der Weg vom <code>localhost</code>-Einzelplatz zu einem
+Dienst, den andere im WLAN erreichen, mit eigenen Konten und abgestuften
+Rechten.</p>
+
+<h2>2. Das Ziel: erreicht und trotzdem abgesichert</h2>
+<p>Am Ende der Doppelstunde ist dein Server aus dem Klassen-WLAN erreichbar —
+aber nur für das Klassenzimmer-Subnetz und nur mit Passwort. Aus dem
+Nachbar-Rechner sieht das so aus:</p>
+<pre><code>psql -h 192.168.21.33 -U app -d blockchain -c "SELECT 1;"
+<span class="out"> ?column?
+----------
+        1
+(1 row)</span></code></pre>
+<p>Dafür fehlen <strong>drei Tore</strong>, die alle offen sein müssen:</p>
+<ol>
+  <li><strong>Dienst lauscht:</strong> PostgreSQL akzeptiert Verbindungen auf
+  der WLAN-Adresse (<code>listen_addresses</code>).</li>
+  <li><strong>Firewall lässt durch:</strong> Windows erlaubt eingehend
+  TCP 5432 — nur aus dem Klassenzimmer-Subnetz.</li>
+  <li><strong>pg_hba.conf + Rolle:</strong> Der Server erlaubt genau diese
+  Adresse, diese Rolle und dieses Passwort.</li>
+</ol>
+<p>Dazu kommt die Frage, <em>wer</em> sich anmelden darf und <em>was</em> sie
+oder er sehen darf. Genau dort scheitern die meisten: Wer nur eine Rolle
+anlegt, aber nie <code>GRANT</code> ausführt, bekommt beim Zugriff auf
+Tabellen <code>permission denied</code>.</p>
+
+<h2>3. Vom SQLite-Denken zum Server: Cluster, Datenbank, Schema, Rolle</h2>
+<p>In SQLite ist die Welt flach: eine Datenbank ist eine Datei, und wer die
+Datei öffnen darf, darf alles. Rechte verwaltet das Betriebssystem über
+Dateisystem-Rechte. PostgreSQL denkt in Schichten — und diese Schichten muss
+man auseinanderhalten können.</p>
+<table>
+  <tr><th>Begriff</th><th>SQLite</th><th>PostgreSQL</th></tr>
+  <tr><td><strong>Server</strong></td><td>keiner — Bibliothek im Programm</td><td>laufende Instanz (Cluster) auf einem Rechner, Port 5432</td></tr>
+  <tr><td><strong>Datenbank</strong></td><td>genau eine Datei</td><td>eine von mehreren Datenbanken im Cluster; eine Verbindung gilt genau einer</td></tr>
+  <tr><td><strong>Schema</strong></td><td><code>main</code>/<code>temp</code>/<code>ATTACH</code> nur als Namensräume, ohne Rechte-Ebene</td><td>Ordner für Objekte innerhalb einer Datenbank; Default <code>public</code></td></tr>
+  <tr><td><strong>Objekt</strong></td><td>Tabelle, Index, View …</td><td>Tabelle, Index, View, Sequenz … in einem Schema</td></tr>
+  <tr><td><strong>Benutzer/Rechte</strong></td><td>keine Benutzer im DBMS, nur Dateirechte</td><td>Rollen (cluster-weit) + <code>GRANT</code>/<code>REVOKE</code> auf Objekte</td></tr>
+  <tr><td><strong>Verbindung</strong></td><td>Datei öffnen</td><td>TCP zu Host:5432, Anmeldung mit Rolle + Passwort an einer Datenbank</td></tr>
+</table>
+<p>Ein <strong>Cluster</strong> ist also die gesamte laufende Server-Instanz mit
+ihrem Datenverzeichnis. Auf einem Laptop gibt es meist genau einen Cluster;
+in ihm liegen Datenbanken wie <code>postgres</code>, <code>template1</code> und
+deine eigene <code>blockchain</code>.</p>
+<div class="callout">
+  <span class="label">Merke</span>
+  <code>postgres</code> ist die Wartungsdatenbank für den Administrator (und
+  heißt wie der Superuser). <code>template1</code> ist die Vorlage, aus der
+  <code>CREATE DATABASE</code> eine neue Datenbank kopiert. Deine Anwendungsdaten
+  gehören in eine eigene Datenbank — nicht in <code>postgres</code>.
+</div>
+<p>Eine neue Datenbank wird immer im Cluster angelegt; <code>CREATE DATABASE</code>
+ist deshalb eine Cluster-Operation und kann nicht in einem
+Transaktionsblock (<code>BEGIN; …</code>) laufen. Verbunden bist du danach
+weiterhin mit der alten Datenbank — der Wechsel ist ein eigener Schritt.</p>
+<p>Die zweite wichtige Trennung ist <strong>Rolle ≠ Datenbankrecht</strong>.
+Eine <strong>Rolle</strong> ist ein Konto oder ein Rechtebündel und gilt
+<strong>im ganzen Cluster</strong>, also in allen Datenbanken. Ob diese Rolle
+in der Datenbank <code>blockchain</code> eine Tabelle lesen darf, steht
+dagegen an den Objekten <em>dieser</em> Datenbank.</p>
+<p>Und noch ein Begriff, der englisch-deutsch Verwirrung stiftet:
+<code>CREATE USER alice PASSWORD 'geheim'</code> ist nur eine Kurzform für
+<code>CREATE ROLE alice LOGIN PASSWORD 'geheim'</code>. „User“ ist also keine
+eigene Art von Objekt, sondern eine Rolle mit dem Attribut <code>LOGIN</code>.
+Eine Rolle ohne <code>LOGIN</code> heißt <strong>Gruppenrolle</strong>: Damit
+kann sich niemand anmelden, aber man kann Rechte an sie hängen und mehrere
+Konten hineinstecken.</p>
+
+<div class="quiz" data-titel="Quiz: cluster-datenbank-rolle">
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Aussagen zum Vergleich SQLite und PostgreSQL sind richtig?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q1" value="0" data-richtig data-grund="Richtig — SQLite hat keine Benutzerverwaltung und kein GRANT; Zugriff regeln die Dateisystem-Rechte des Betriebssystems."> In SQLite regeln Dateirechte den Zugriff, nicht das DBMS</label>
+      <label><input type="checkbox" name="km5-06-q1" value="1" data-richtig data-grund="Richtig — ein PostgreSQL-Cluster kann viele Datenbanken enthalten; jede Verbindung wählt genau eine davon aus."> Ein PostgreSQL-Cluster kann mehrere Datenbanken enthalten</label>
+      <label><input type="checkbox" name="km5-06-q1" value="2" data-grund="Falsch — eine Datenbank enthält Schemas; ein Schema ist eine Ordnungsebene innerhalb der Datenbank, nicht die Datenbank selbst."> In PostgreSQL ist eine Datenbank dasselbe wie ein Schema</label>
+      <label><input type="checkbox" name="km5-06-q1" value="3" data-richtig data-grund="Richtig — in SQLite gibt es keine ROLLE und kein GRANT; wer die Datei öffnen kann, kann darin arbeiten."> SQLite kennt keine Rollen und kein GRANT</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Was gilt für Rollen in PostgreSQL?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q2" value="0" data-richtig data-grund="Richtig — CREATE USER ist laut PostgreSQL-Doku eine Kurzform für CREATE ROLE mit dem Attribut LOGIN."> CREATE USER ist eine Kurzform für CREATE ROLE mit LOGIN</label>
+      <label><input type="checkbox" name="km5-06-q2" value="1" data-grund="Falsch — Rollen werden im Cluster angelegt und sind in jeder Datenbank dieses Clusters bekannt."> Jede Rolle existiert nur in der Datenbank, in der sie angelegt wurde</label>
+      <label><input type="checkbox" name="km5-06-q2" value="2" data-richtig data-grund="Richtig — eine Rolle ohne LOGIN kann sich nicht anmelden, bündelt aber als Gruppenrolle Rechte für ihre Mitglieder."> Eine Rolle ohne LOGIN dient als Gruppenrolle für Rechte</label>
+      <label><input type="checkbox" name="km5-06-q2" value="3" data-grund="Falsch — Tabellen und Schemas gehören zu einer bestimmten Datenbank; Rechte darauf gelten nur dort. Die Rolle selbst ist cluster-weit."> Ein Tabellenrecht einer Rolle gilt automatisch in allen Datenbanken</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Aussagen über Datenbanken und Verbindungen stimmen?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q3" value="0" data-richtig data-grund="Richtig — CREATE DATABASE kopiert eine Vorlage, standardmäßig template1; deshalb gehört template1 nicht als Arbeitsdatenbank benutzt."> CREATE DATABASE startet als Kopie von template1</label>
+      <label><input type="checkbox" name="km5-06-q3" value="1" data-grund="Falsch — CREATE DATABASE ist eine Cluster-Operation und darf nicht in einem Transaktionsblock laufen."> CREATE DATABASE darf in einem BEGIN-Transaktionsblock laufen</label>
+      <label><input type="checkbox" name="km5-06-q3" value="2" data-richtig data-grund="Richtig — eine Verbindung ist mit genau einer Datenbank verbunden; fremde Datenbanken erreichst du nicht einfach über schema.tabelle."> Eine Verbindung ist mit genau einer Datenbank verbunden</label>
+      <label><input type="checkbox" name="km5-06-q3" value="3" data-richtig data-grund="Richtig — postgres ist die Standard-Wartungsdatenbank des Administrators, kein Pflicht-Ablageort für Anwendungsdaten."> postgres ist eine Wartungsdatenbank, keine Pflichtablage für deine Daten</label>
+    </div>
+  </fieldset>
+</div>
+
+<h2>4. Der Dienst — und wo die Konfigurationsdateien liegen</h2>
+<p>Der Windows-Installer von EDB richtet PostgreSQL 18 als Dienst ein. Der
+Dienst heißt <code>postgresql-x64-18</code>, startet automatisch und nutzt das
+Datenverzeichnis unter <code>C:\Program Files\PostgreSQL\18\data</code>.</p>
+<pre><code><span class="cmt"># PowerShell (Admin für Dienstbefehle)</span>
+Get-Service postgresql-x64-18
+
+<span class="cmt"># lokal verbinden: Superuser postgres, Wartungsdatenbank postgres</span>
+psql -h localhost -U postgres -d postgres
+
+<span class="cmt"># in psql: Pfade und Version abfragen</span>
+SHOW config_file;
+SHOW hba_file;
+SHOW listen_addresses;
+SELECT version();</code></pre>
+<p>Die beiden Dateien liegen im Datenverzeichnis: <code>postgresql.conf</code>
+(und die von <code>ALTER SYSTEM</code> geschriebene
+<code>postgresql.auto.conf</code>) für Server-Einstellungen sowie
+<code>pg_hba.conf</code> für die Anmeldung. Unter Windows ist
+<code>localhost</code> zwar der Standard-Host von <code>psql</code>, aber ein
+explizites <code>-h localhost</code> macht klar, dass TCP gemeint ist — und
+sobald du einen anderen Rechner ansprichst, ist die IP ohnehin Pflicht.</p>
+<p>Ein frisch installierter Server lauscht nur auf <code>localhost</code>.
+Für ihn gibt es keinen Firewall-Konflikt: Verbindungen von <code>127.0.0.1</code>
+und <code>::1</code> verlassen den Rechner nie.</p>
+
+<h2>5. Tor 1 — auf allen Interfaces lauschen</h2>
+<p>Die Einstellung <code>listen_addresses</code> bestimmt, an welche
+Netzwerkadressen der Server seinen Port bindet. Der Default
+<code>localhost</code> heißt: nur Loopback (<code>127.0.0.1</code> und
+<code>::1</code>), also nur derselbe Rechner. Der Stern <code>'*'</code> steht
+für alle vorhandenen Interfaces — dann erscheint der Port als
+<code>0.0.0.0:5432</code> (IPv4) und <code>[::]:5432</code> (IPv6).</p>
+<pre><code><span class="cmt">-- als Superuser in psql, z. B. in der Datenbank postgres</span>
+ALTER SYSTEM SET listen_addresses = '*';
+
+<span class="cmt">-- Kontrolle: SHOW zeigt noch den alten Wert!</span>
+SHOW listen_addresses;
+<span class="out"> localhost</span></code></pre>
+<div class="callout achtung">
+  <span class="label">Achtung</span>
+  <code>ALTER SYSTEM</code> schreibt die Einstellung in
+  <code>postgresql.auto.conf</code> und gilt dauerhaft. Sie kann aber nicht
+  im laufenden Betrieb umgestellt werden: <code>listen_addresses</code> wird
+  nur beim <strong>Serverstart</strong> gelesen. Deshalb zeigt
+  <code>SHOW listen_addresses;</code> direkt nach <code>ALTER SYSTEM</code>
+  noch <code>localhost</code>, und auch ein Neuladen der Konfiguration ändert
+  daran nichts — nur ein Neustart des Dienstes liest den neuen Wert.
+</div>
+<pre><code><span class="cmt"># Dienst neu starten (PowerShell als Administrator)</span>
+Restart-Service postgresql-x64-18
+
+<span class="cmt"># danach in psql prüfen</span>
+SHOW listen_addresses;
+<span class="out"> *</span>
+
+<span class="cmt"># und von Windows aus: lauscht der Port auf allen Adressen?</span>
+Get-NetTCPConnection -LocalPort 5432 -State Listen
+<span class="out">LocalAddress  LocalPort State
+0.0.0.0       5432      Listen
+::            5432      Listen</span></code></pre>
+<p>Auch <code>netstat -ano | findstr :5432</code> zeigt dasselbe. Wenn dort
+weiterhin nur <code>127.0.0.1:5432</code> steht, lauscht der Server noch nicht
+auf dem WLAN — meist wurde der Dienst nicht neu gestartet oder
+<code>ALTER SYSTEM</code> lief nicht als Superuser.</p>
+<div class="callout achtung">
+  <span class="label">Nicht allein lassen</span>
+  <code>listen_addresses = '*'</code> öffnet den Port auf <em>jedem</em>
+  Interface, auch auf einem öffentlichen WLAN oder einem VPN. Ohne passende
+  Firewall-Regel und <code>pg_hba.conf</code> ist das eine offene Tür. Der
+  Stern ist nur die halbe Konfiguration — Tor 2 und Tor 3 gehören dazu.
+</div>
+<p>Statt <code>'*'</code> könntest du auch die eigene WLAN-IP eintragen, etwa
+<code>'192.168.21.33'</code>. Im Klassenzimmer ist <code>'*'</code> mit
+Firewall-Beschränkung praktischer, weil sich die per DHCP vergebene IP beim
+nächsten Verbinden ändern kann.</p>
+
+<div class="quiz" data-titel="Quiz: dienst-und-listen">
+  <fieldset class="frage">
+    <legend class="frage-text">Was bedeutet der Standardwert <code>listen_addresses = localhost</code>?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q4" value="0" data-grund="Falsch — localhost ist kein Benutzername und schränkt keine Anmeldung ein; es bestimmt nur die Netzwerkadressen, an die der Port gebunden wird."> Nur der Benutzer localhost darf sich anmelden</label>
+      <label><input type="checkbox" name="km5-06-q4" value="1" data-richtig data-grund="Richtig — localhost bindet an die Loopback-Adressen 127.0.0.1 und ::1; Verbindungen von anderen Geräten erreichen den Port gar nicht erst."> Der Server ist nur vom selben Rechner über Loopback erreichbar</label>
+      <label><input type="checkbox" name="km5-06-q4" value="2" data-grund="Falsch — der Server lauscht sehr wohl auf TCP, aber nur an den Loopback-Adressen; deshalb funktioniert psql -h localhost."> Der Server lauscht überhaupt nicht auf TCP</label>
+      <label><input type="checkbox" name="km5-06-q4" value="3" data-grund="Falsch — listen_addresses ist eine PostgreSQL-Einstellung, keine Windows-Firewall-Regel; die Firewall ist ein getrenntes Tor."> Das ist eine Einstellung der Windows-Firewall</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Du setzt <code>ALTER SYSTEM SET listen_addresses = '*';</code> und <code>SHOW listen_addresses;</code> liefert weiterhin <code>localhost</code>. Warum?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q5" value="0" data-richtig data-grund="Richtig — ALTER SYSTEM schreibt nur in postgresql.auto.conf; listen_addresses wird erst beim Serverstart gelesen, also ist ein Neustart des Dienstes nötig."> Der Wert wird erst beim Serverstart gelesen — Neustart nötig</label>
+      <label><input type="checkbox" name="km5-06-q5" value="1" data-grund="Falsch — ALTER SYSTEM ändert die Konfiguration dauerhaft; SHOW zeigt nur den aktuell laufenden Wert, nicht einen unveränderlichen Default."> ALTER SYSTEM wird ignoriert und SHOW zeigt immer den Default</label>
+      <label><input type="checkbox" name="km5-06-q5" value="2" data-grund="Falsch — ein Konfigurations-Reload reicht für listen_addresses nicht; diese Einstellung kann nur beim Serverstart geändert werden."> Ein Konfigurations-Reload genügt sofort</label>
+      <label><input type="checkbox" name="km5-06-q5" value="3" data-grund="Falsch — der Stern ist ausdrücklich erlaubt und bedeutet alle verfügbaren IP-Interfaces."> Der Wert * ist ungültig, nur einzelne IP-Adressen sind erlaubt</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Befehle zeigen auf Windows, dass der Port tatsächlich auf allen Adressen lauscht?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q6" value="0" data-richtig data-grund="Richtig — Get-NetTCPConnection listet die gebundenen LocalAddress-Werte; 0.0.0.0 und :: bedeuten alle IPv4- bzw. IPv6-Interfaces."> Get-NetTCPConnection -LocalPort 5432 -State Listen</label>
+      <label><input type="checkbox" name="km5-06-q6" value="1" data-richtig data-grund="Richtig — netstat -ano zeigt den Listener auf 0.0.0.0:5432 bzw. [::]:5432 samt Prozess-ID."> netstat -ano | findstr :5432</label>
+      <label><input type="checkbox" name="km5-06-q6" value="2" data-grund="Falsch — SHOW port; nennt nur die Portnummer, nicht die gebundenen Adressen."> SHOW port; in psql</label>
+      <label><input type="checkbox" name="km5-06-q6" value="3" data-grund="Falsch — SELECT version(); zeigt die Serverversion, aber keine Netzwerkbindung."> SELECT version(); in psql</label>
+    </div>
+  </fieldset>
+</div>
+
+<h2>6. Tor 2 — Windows Firewall: nur das Klassenzimmer durchlassen</h2>
+<p>Ein lauschender Port ist noch nicht erreichbar: Die Windows Defender
+Firewall blockiert eingehende Verbindungen standardmäßig. Sie ist Tor 2, und
+du öffnest sie mit einer <strong>eingehenden Regel</strong> für TCP 5432.</p>
+<p>Zuerst ermittelst du die eigene WLAN-Adresse und das Subnetz.</p>
+<pre><code><span class="cmt"># PowerShell</span>
+ipconfig
+<span class="out">IPv4-Adresse . . . . . . . . . . : 192.168.21.33
+Subnetzmaske  . . . . . . . . . . : 255.255.255.0</span>
+Get-NetConnectionProfile
+<span class="out">Name : Schul-WLAN
+NetworkCategory : Public</span></code></pre>
+<p>Aus IP und Maske wird das Subnetz <code>192.168.21.0/24</code>. Die Angabe
+<code>NetworkCategory : Public</code> ist ein Warnsignal: Windows behandelt
+fremde WLANs oft als öffentlich. Deshalb beschränken wir die Regel zusätzlich
+auf das Subnetz — dann ist sie unabhängig vom Profil eng.</p>
+<pre><code><span class="cmt"># Admin-PowerShell auf dem Server-Rechner</span>
+New-NetFirewallRule -DisplayName "PG 5432 Klassen-WLAN" `
+  -Direction Inbound -Protocol TCP -LocalPort 5432 `
+  -Action Allow -RemoteAddress 192.168.21.0/24 `
+  -Profile Any
+
+<span class="cmt"># Kontrolle</span>
+Get-NetFirewallRule -DisplayName "PG 5432 Klassen-WLAN"
+
+<span class="cmt"># nach der Übung wieder entfernen</span>
+Remove-NetFirewallRule -DisplayName "PG 5432 Klassen-WLAN"</code></pre>
+<p><code>-RemoteAddress 192.168.21.0/24</code> heißt: Nur Quell-IPs aus diesem
+Subnetz dürfen hinein. <code>-RemoteAddress Any</code> wäre offen für jedes
+Netz, in dem der Laptop gerade hängt — im Klassenzimmer unnötig und gefährlich.
+<code>-LocalSubnet</code> würde ebenfalls funktionieren, ist aber unpräziser,
+wenn mehrere Netze oder ein VPN aktiv sind.</p>
+<p>Jetzt testet die Sitznachbarin von ihrem Gerät aus:</p>
+<pre><code><span class="cmt"># auf dem Client-Rechner</span>
+Test-NetConnection 192.168.21.33 -Port 5432
+<span class="out">TcpTestSucceeded : True</span></code></pre>
+<div class="callout">
+  <span class="label">Merke</span>
+  <code>Test-NetConnection</code> prüft nur, ob der TCP-Port erreichbar ist —
+  also Tor 1 und Tor 2. Es sagt <strong>nichts</strong> über Passwort oder
+  <code>pg_hba.conf</code> (Tor 3). <code>TcpTestSucceeded : True</code> mit
+  anschließendem <code>FATAL: kein pg_hba.conf-Eintrag</code> ist genau das
+  erwartete Zwischenergebnis.
+</div>
+<p>Was du an der Fehlermeldung unterscheiden kannst:</p>
+<table>
+  <tr><th>Meldung (Client)</th><th>Bedeutung</th><th>Nächstes Tor</th></tr>
+  <tr><td><code>Connection refused</code> (sofort)</td><td>Nichts lauscht auf dieser Adresse, oder Dienst ist aus</td><td>Tor 1: <code>listen_addresses</code>, Dienst</td></tr>
+  <tr><td>Timeout / <code>TcpTestSucceeded : False</code></td><td>Pakete kommen nicht durch: Firewall oder WLAN-Isolation</td><td>Tor 2: Firewall-Regel, AP-Isolation</td></tr>
+  <tr><td><code>FATAL: kein pg_hba.conf-Eintrag …</code></td><td>TCP ist angekommen, aber keine passende Regel für Adresse/Benutzer/Datenbank</td><td>Tor 3: <code>pg_hba.conf</code></td></tr>
+  <tr><td><code>FATAL: password authentication failed</code></td><td>Regel passt, aber Passwort oder Rollenname stimmt nicht</td><td>Passwort (Tor 3)</td></tr>
+</table>
+<p>Bleibt es trotz korrekter Konfiguration bei Timeout, blockiert oft das
+WLAN selbst: Viele Schul-Access-Points haben <strong>Client-Isolation</strong>
+an — Geräte im selben WLAN dürfen einander nicht ansprechen. Dann hilft keine
+Einstellung am Laptop; ihr braucht ein anderes Netz (Hotspot, Kabel) oder den
+Admin. Prüfe das mit einem Ping oder <code>Test-NetConnection</code> zwischen
+zwei Laptops.</p>
+
+<div class="quiz" data-titel="Quiz: windows-firewall">
+  <fieldset class="frage">
+    <legend class="frage-text">Welche PowerShell-Regel öffnet TCP 5432 nur für das Klassenzimmer-Subnetz <code>192.168.21.0/24</code>?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q7" value="0" data-grund="Falsch — Outbound regelt ausgehende Verbindungen vom Server weg; eingehende Verbindungen zum Server brauchen Direction Inbound."> New-NetFirewallRule -DisplayName "PG" -Direction Outbound -Protocol TCP -LocalPort 5432 -Action Allow -RemoteAddress 192.168.21.0/24 -Profile Any</label>
+      <label><input type="checkbox" name="km5-06-q7" value="1" data-richtig data-grund="Richtig — Inbound, TCP, Port 5432, Allow und RemoteAddress 192.168.21.0/24; mit -Profile Any gilt sie auch, wenn Windows das WLAN als öffentlich einstuft."> New-NetFirewallRule -DisplayName "PG" -Direction Inbound -Protocol TCP -LocalPort 5432 -Action Allow -RemoteAddress 192.168.21.0/24 -Profile Any</label>
+      <label><input type="checkbox" name="km5-06-q7" value="2" data-grund="Falsch — RemoteAddress Any öffnet für jedes Quellnetz; das ist genau die unnötig breite Freigabe, die wir vermeiden wollen."> New-NetFirewallRule -DisplayName "PG" -Direction Inbound -Protocol TCP -LocalPort 5432 -Action Allow -RemoteAddress Any -Profile Any</label>
+      <label><input type="checkbox" name="km5-06-q7" value="3" data-grund="Falsch — Action Block sperrt den Port, statt ihn freizugeben; außerdem ist Block ohnehin das Standardverhalten eingehend."> New-NetFirewallRule -DisplayName "PG" -Direction Inbound -Protocol TCP -LocalPort 5432 -Action Block -RemoteAddress 192.168.21.0/24 -Profile Any</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text"><code>Test-NetConnection 192.168.21.33 -Port 5432</code> liefert <code>TcpTestSucceeded : True</code>, danach scheitert psql mit <code>FATAL: kein pg_hba.conf-Eintrag</code>. Was folgt daraus?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q8" value="0" data-grund="Falsch — True heißt, dass die TCP-Verbindung aufgebaut wurde; die Firewall blockiert also nicht."> Die Firewall blockiert die Verbindung noch</label>
+      <label><input type="checkbox" name="km5-06-q8" value="1" data-grund="Falsch — der Server hat auf das SYN geantwortet und die FATAL-Meldung geschickt; er lauscht also auf dieser Adresse."> Der Server lauscht nicht auf der WLAN-Adresse</label>
+      <label><input type="checkbox" name="km5-06-q8" value="2" data-richtig data-grund="Richtig — die TCP-Strecke funktioniert (Tor 1 und 2), und der Server lehnt erst bei der Anmeldeprüfung ab, weil keine pg_hba-Regel passt."> Tor 1 und 2 sind offen, Tor 3 fehlt noch</label>
+      <label><input type="checkbox" name="km5-06-q8" value="3" data-grund="Falsch — ein falsches Passwort würde erst nach einer passenden pg_hba-Regel geprüft und meldete password authentication failed."> Das Passwort der Rolle postgres ist falsch</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Aussagen zur Firewall und zum Netz sind richtig?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q9" value="0" data-richtig data-grund="Richtig — die Windows Defender Firewall blockiert eingehende Verbindungen ohne passende Allow-Regel."> Die Windows-Firewall blockiert eingehende Verbindungen standardmäßig</label>
+      <label><input type="checkbox" name="km5-06-q9" value="1" data-richtig data-grund="Richtig — Get-NetConnectionProfile zeigt Public oder Private; -Profile Any gilt überall, und RemoteAddress hält die Regel trotzdem im Subnetz."> Get-NetConnectionProfile zeigt das Netzwerkprofil des WLANs</label>
+      <label><input type="checkbox" name="km5-06-q9" value="2" data-grund="Falsch — ein Listener auf 0.0.0.0 ist ohne eingehende Firewall-Regel von außen blockiert; beides sind getrennte Tore."> Ein Listener auf 0.0.0.0 ist trotz Firewall von außen erreichbar</label>
+      <label><input type="checkbox" name="km5-06-q9" value="3" data-richtig data-grund="Richtig — WLAN-Client-Isolation verhindert die Kommunikation zwischen Geräten im selben WLAN unabhängig von der Laptop-Konfiguration."> WLAN-Client-Isolation kann trotz korrekter Konfiguration blockieren</label>
+    </div>
+  </fieldset>
+</div>
+
+<h2>7. Tor 3 — <code>pg_hba.conf</code>: wer darf sich wie anmelden?</h2>
+<p><code>pg_hba.conf</code> ist die Liste der Anmelderegeln
+(<em>host-based authentication</em>). Jede <code>host</code>-Zeile hat fünf
+Felder: Verbindungstyp, Datenbank, Rolle, Quelladresse und
+Authentifizierungsmethode; <code>local</code>-Zeilen haben vier Felder, weil
+ihnen die Adresse fehlt.</p>
+<pre><code><span class="cmt"># in C:\Program Files\PostgreSQL\18\data\pg_hba.conf
+# Typ   Datenbank  Rolle  Adresse           Methode
+host    all        all    192.168.21.0/24  scram-sha-256</code></pre>
+<p>Diese eine Zeile sagt: TCP-Verbindungen (<code>host</code>) aus dem
+Klassenzimmer-Subnetz zu <em>irgendeiner</em> Datenbank als <em>irgendeine</em>
+Rolle sind erlaubt, wenn das Passwort per SCRAM stimmt. Du kannst die
+Datenbank und Rolle auch enger fassen:
+<code>host blockchain app 192.168.21.2/32 scram-sha-256</code> erlaubt nur dem
+Gerät <code>192.168.21.2</code> den Zugriff als <code>app</code> auf
+<code>blockchain</code>.</p>
+<div class="callout">
+  <span class="label">Erste Zeile gewinnt</span>
+  PostgreSQL prüft die Datei von oben nach unten und nimmt die <strong>erste</strong>
+  Zeile, die Typ, Datenbank, Rolle und Adresse passt. Alle späteren Zeilen
+  werden für diese Verbindung nicht mehr betrachtet. Eine spezifischere Regel
+  weiter unten wirkt deshalb nicht, wenn oben schon eine allgemeine steht.
+</div>
+<table>
+  <tr><th>Typ</th><th>Bedeutung</th></tr>
+  <tr><td><code>host</code></td><td>TCP-Verbindung, IPv4 oder IPv6, verschlüsselt oder nicht</td></tr>
+  <tr><td><code>hostssl</code></td><td>wie <code>host</code>, verlangt aber SSL/TLS</td></tr>
+  <tr><td><code>hostnossl</code></td><td>wie <code>host</code>, verbietet SSL/TLS</td></tr>
+  <tr><td><code>local</code></td><td>Unix-Socket; unter Windows praktisch bedeutungslos</td></tr>
+</table>
+<p>Die Methode <code>scram-sha-256</code> ist der Standard: Der Server schickt
+eine Zufallsaufgabe, der Client antwortet mit einem davon abhängigen Hash —
+das Passwort selbst geht nie über die Leitung. <code>md5</code> ist veraltet
+und wird in künftigen Versionen entfernt. <code>trust</code> bedeutet:
+<strong>kein Passwort, jeder darf rein</strong> — im Netz ein absolutes
+No-Go. Die Meldung „keine Verschlüsselung“ in unserem Einstiegsfehler sagt
+übrigens nur, dass der Client ohne SSL verbunden war (der Server steht
+standardmäßig auf <code>ssl = off</code>); für die Anmeldung ist das hier kein
+Hindernis.</p>
+<p>Nach einer Änderung musst du den Dienst nicht neu starten — ein
+Konfigurations-Reload genügt, und er trennt bestehende Verbindungen nicht:</p>
+<pre><code><span class="cmt">-- in psql auf dem Server, als Superuser</span>
+SELECT pg_reload_conf();
+<span class="out"> pg_reload_conf
+----------------
+ t
+(1 row)</span>
+
+<span class="cmt"># Alternative in PowerShell (Admin)</span>
+pg_ctl reload -D "C:\Program Files\PostgreSQL\18\data"</code></pre>
+<p>Prüfe den Pfad immer mit <code>SHOW hba_file;</code>, bevor du eine Datei
+namens <code>pg_hba.conf</code> bearbeitest — gerade nach einem Upgrade liegt
+sie in einem anderen Versionsordner. Nach dem Reload fragt <code>psql</code>
+beim erneuten Verbindungsversuch nach dem Passwort.</p>
+<div class="callout achtung">
+  <span class="label">Achtung</span>
+  <code>ALTER SYSTEM</code> ändert <code>postgresql.auto.conf</code>, nicht
+  <code>pg_hba.conf</code>. Für Anmelderegeln gibt es kein SQL-Kommando: Datei
+  bearbeiten, korrekt speichern, reloaden. Die häufigsten Fehler sind ein
+  vergessener Reload und eine zu allgemeine Zeile weiter oben.
+</div>
+
+<div class="quiz" data-titel="Quiz: pg-hba">
+  <fieldset class="frage">
+    <legend class="frage-text">Welche <code>pg_hba.conf</code>-Zeilen erlauben dem Client <code>192.168.21.2</code> eine SCRAM-Anmeldung als <code>app</code> an <code>blockchain</code>?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q10" value="0" data-richtig data-grund="Richtig — die Zeile erlaubt zwar mehr Client-IPs im Subnetz und mehr Rollen/Datenbanken, aber sie deckt 192.168.21.2, app und blockchain mit scram-sha-256 ab."> host all all 192.168.21.0/24 scram-sha-256</label>
+      <label><input type="checkbox" name="km5-06-q10" value="1" data-richtig data-grund="Richtig — diese Zeile ist enger gefasst (genau Datenbank, Rolle und Client-IP) und verlangt ebenfalls SCRAM."> host blockchain app 192.168.21.2/32 scram-sha-256</label>
+      <label><input type="checkbox" name="km5-06-q10" value="2" data-grund="Falsch — local gilt für Unix-Domain-Sockets, nicht für TCP-Verbindungen aus dem WLAN; unter Windows gibt es diese Sockets standardmäßig nicht."> local blockchain app scram-sha-256</label>
+      <label><input type="checkbox" name="km5-06-q10" value="3" data-grund="Falsch — trust verlangt überhaupt kein Passwort; das ist im Netz eine offene Tür und keine SCRAM-Anmeldung."> host all all 192.168.21.0/24 trust</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Wie wertet PostgreSQL mehrere passende Zeilen in <code>pg_hba.conf</code> aus?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q11" value="0" data-grund="Falsch — es müssen nicht alle Zeilen zustimmen; die erste passende Zeile entscheidet allein."> Alle passenden Zeilen müssen zustimmen, sonst wird abgelehnt</label>
+      <label><input type="checkbox" name="km5-06-q11" value="1" data-richtig data-grund="Richtig — die Datei wird von oben nach unten gelesen; die erste Zeile, die auf Verbindung, Datenbank, Rolle und Adresse passt, wird verwendet."> Die erste passende Zeile von oben entscheidet</label>
+      <label><input type="checkbox" name="km5-06-q11" value="2" data-grund="Falsch — Spezifität ist kein Sortierkriterium; eine allgemeine Zeile weiter oben kann eine genauere weiter unten überstimmen."> Die spezifischste IP-Adresse gewinnt unabhängig von der Position</label>
+      <label><input type="checkbox" name="km5-06-q11" value="3" data-grund="Falsch — nicht die letzte, sondern die erste passende Zeile gilt."> Es zählt immer die letzte Zeile der Datei</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Wie wird eine geänderte <code>pg_hba.conf</code> wirksam, ohne bestehende Verbindungen zu trennen?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q12" value="0" data-richtig data-grund="Richtig — SELECT pg_reload_conf(); weist den laufenden Server an, die Konfigurationsdateien neu zu lesen; der Rückgabewert t bestätigt."> SELECT pg_reload_conf();</label>
+      <label><input type="checkbox" name="km5-06-q12" value="1" data-richtig data-grund="Richtig — pg_ctl reload weist den Server an, die Konfiguration neu zu lesen, ohne bestehende Verbindungen zu trennen."> pg_ctl reload -D "...\data"</label>
+      <label><input type="checkbox" name="km5-06-q12" value="2" data-grund="Falsch — ein Neustart funktioniert zwar auch, ist aber nicht nötig und trennt bestehende Verbindungen."> Restart-Service postgresql-x64-18 ist zwingend nötig</label>
+      <label><input type="checkbox" name="km5-06-q12" value="3" data-grund="Falsch — ALTER SYSTEM ändert postgresql.auto.conf und hat mit pg_hba.conf nichts zu tun."> ALTER SYSTEM SET pg_hba_conf = ...;</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Einträge in <code>pg_hba.conf</code> sind für unser Klassenzimmer eine gute Lösung?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q13" value="0" data-grund="Falsch — 0.0.0.0/0 öffnet für jedes Netz, und trust lässt jeden ohne Passwort herein; doppelt gefährlich."> host all all 0.0.0.0/0 trust</label>
+      <label><input type="checkbox" name="km5-06-q13" value="1" data-grund="Falsch — auf das Subnetz begrenzt ist besser, aber trust verlangt kein Passwort; jeder im WLAN käme als jede Rolle hinein."> host all all 192.168.21.0/24 trust</label>
+      <label><input type="checkbox" name="km5-06-q13" value="2" data-grund="Falsch — SCRAM ist richtig, aber 0.0.0.0/0 öffnet für alle Netze; wir wollen nur das Klassenzimmer-Subnetz."> host all all 0.0.0.0/0 scram-sha-256</label>
+      <label><input type="checkbox" name="km5-06-q13" value="3" data-grund="Falsch — local betrifft Unix-Sockets (unter Windows meist keine) und trust verlangt dort kein Passwort; für TCP-Verbindungen im WLAN nützt das nichts."> local all all trust</label>
+    </div>
+  </fieldset>
+</div>
+
+<h2>8. Rollen vs. User — Konten und Rechtebündel im Cluster</h2>
+<p>Jetzt ist die Verbindung technisch möglich — aber noch nicht geregelt, wer
+sich anmelden darf und was er tun darf. In PostgreSQL legst du dafür Rollen
+an. Eine <strong>Login-Rolle</strong> ist ein Konto für ein Programm oder
+einen Menschen; eine <strong>Gruppenrolle</strong> (<code>NOLOGIN</code>)
+bündelt Rechte und wird an Login-Rollen vergeben.</p>
+<pre><code><span class="cmt">-- als postgres in der Datenbank postgres</span>
+CREATE ROLE leser NOLOGIN;          <span class="cmt">-- Gruppenrolle</span>
+CREATE ROLE schreiber NOLOGIN;
+CREATE ROLE alice LOGIN PASSWORD 'geheim123';
+CREATE USER  app   PASSWORD 'app123';
+
+GRANT leser TO alice;               <span class="cmt">-- alice erbt leser</span></code></pre>
+<p><code>CREATE USER app PASSWORD 'app123'</code> ist exakt dasselbe wie
+<code>CREATE ROLE app LOGIN PASSWORD 'app123'</code>. Rollen können außerdem
+Objekte wie Tabellen <strong>besitzen</strong> (Owner sein) und Rechte tragen.
+Beachte: Die Rollen werden im Cluster angelegt — sie gelten danach für jede
+Datenbank dieses Clusters, auch wenn es sie in einer anderen Datenbank gerade
+nicht braucht.</p>
+<pre><code><span class="cmt">-- Rollen und Attribute anzeigen (\du zeigt ohne Argument alle)</span>
+\du leser
+<span class="out"> Role name |  Attributes
+-----------+--------------
+ leser     | Cannot login</span>
+\du alice
+<span class="out"> Role name | Attributes
+-----------+------------
+ alice     |</span></code></pre>
+<p>Die Attribute steuern, was eine Rolle <em>darf</em>:
+<code>LOGIN</code> erlaubt die Anmeldung; <code>SUPERUSER</code> umgeht alle
+Rechteprüfungen; <code>CREATEDB</code> und <code>CREATEROLE</code> erlauben
+das Anlegen von Datenbanken bzw. Rollen. Neue Rollen sind standardmäßig
+<em>keine</em> Superuser und dürfen sich ohne <code>LOGIN</code> nicht
+anmelden. Der Installer-Superuser <code>postgres</code> ist für die
+Administration da — Anwendungen bekommen immer eine eigene Rolle ohne
+<code>SUPERUSER</code>.</p>
+<div class="callout">
+  <span class="label">Merke</span>
+  <strong>Authentifizierung</strong> = Wer bist du? (Feuern wie
+  <code>pg_hba.conf</code> und Passwort.) <strong>Autorisierung</strong> = Was
+  darfst du? (<code>GRANT</code>/<code>REVOKE</code>.) Rollen sind cluster-weit
+  — Rechte gelten immer nur an Objekten in einer bestimmten Datenbank.
+</div>
+
+<div class="quiz" data-titel="Quiz: rollen-und-user">
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Aussagen über Rollen und Benutzer sind richtig?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q14" value="0" data-richtig data-grund="Richtig — Rollen liegen im gemeinsam genutzten Katalog des Clusters und sind in jeder Datenbank bekannt."> Rollen gelten im ganzen Cluster, nicht nur in einer Datenbank</label>
+      <label><input type="checkbox" name="km5-06-q14" value="1" data-richtig data-grund="Richtig — CREATE ROLE legt eine Rolle an; LOGIN bestimmt, ob sie zur Anmeldung verwendet werden darf."> Eine Rolle kann Objekte besitzen und Rechte tragen; LOGIN steuert die Anmeldung</label>
+      <label><input type="checkbox" name="km5-06-q14" value="2" data-grund="Falsch — eine Rolle ohne LOGIN kann sich nicht anmelden; genau das macht sie zur Gruppenrolle für Rechtebündel."> Eine Rolle ohne LOGIN kann sich trotzdem anmelden, nur ohne Passwort</label>
+      <label><input type="checkbox" name="km5-06-q14" value="3" data-richtig data-grund="Richtig — CREATE ROLE leser NOLOGIN; legt eine Rolle an, die nur als Mitgliedschafts- und Rechtebündel dient."> CREATE ROLE leser NOLOGIN; ist eine Gruppenrolle</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text"><code>leser</code> ist eine Gruppenrolle mit <code>SELECT</code> auf <code>block</code>; <code>alice</code> hat <code>LOGIN</code> und ist Mitglied von <code>leser</code>. Was kann <code>alice</code>?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q15" value="0" data-grund="Falsch — leser hat NOLOGIN; alice meldet sich mit ihrem eigenen Konto an, nicht mit der Gruppenrolle."> Sie kann sich als Benutzerin leser anmelden</label>
+      <label><input type="checkbox" name="km5-06-q15" value="1" data-richtig data-grund="Richtig — als Mitglied erbt alice die Rechte der Gruppenrolle leser, also SELECT auf block."> Sie kann block lesen, weil sie die Rechte von leser erbt</label>
+      <label><input type="checkbox" name="km5-06-q15" value="2" data-grund="Falsch — Mitgliedschaft überträgt nur die Rechte, die an leser hängen; INSERT gehört nicht dazu, solange es nicht gewährt wurde."> Sie darf automatisch auch INSERT, weil Gruppenrollen alle Rechte haben</label>
+      <label><input type="checkbox" name="km5-06-q15" value="3" data-grund="Falsch — die Mitgliedschaft genügt für die Vererbung; ein zusätzliches direktes GRANT an alice ist nicht nötig."> Sie braucht zusätzlich ein direktes GRANT SELECT an alice</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Was erzeugt <code>CREATE USER app PASSWORD 'app123';</code>?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q16" value="0" data-grund="Falsch — CREATE USER legt keine Datenbank an; dafür gibt es CREATE DATABASE."> Eine neue Datenbank namens app</label>
+      <label><input type="checkbox" name="km5-06-q16" value="1" data-richtig data-grund="Richtig — CREATE USER ist die Kurzform von CREATE ROLE ... LOGIN; app darf sich also anmelden."> Eine Rolle mit dem Attribut LOGIN</label>
+      <label><input type="checkbox" name="km5-06-q16" value="2" data-grund="Falsch — neue Rollen sind standardmäßig keine Superuser; SUPERUSER müsste ausdrücklich vergeben werden."> Eine Rolle mit SUPERUSER-Rechten</label>
+      <label><input type="checkbox" name="km5-06-q16" value="3" data-grund="Falsch — Rollen sind cluster-weit und nicht auf die Datenbank postgres beschränkt."> Eine Rolle, die nur in der Datenbank postgres existiert</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Aussagen zu Attributen und Least Privilege sind richtig?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q17" value="0" data-richtig data-grund="Richtig — SUPERUSER umgeht Rechteprüfungen vollständig; deshalb sollte keine Anwendung mit dieser Rolle arbeiten."> SUPERUSER umgeht Rechteprüfungen und gehört nicht in Anwendungen</label>
+      <label><input type="checkbox" name="km5-06-q17" value="1" data-richtig data-grund="Richtig — der Installer legt postgres als Superuser an; die Anwendung bekommt eine eigene Rolle ohne Superuser-Rechte."> postgres ist der Installer-Superuser; Apps nutzen eine eigene Rolle</label>
+      <label><input type="checkbox" name="km5-06-q17" value="2" data-grund="Falsch — CREATEDB erlaubt das Anlegen von Datenbanken und wird für eine normale App-Rolle nicht gebraucht."> Jede Rolle braucht CREATEDB, um Tabellen anzulegen</label>
+      <label><input type="checkbox" name="km5-06-q17" value="3" data-grund="Falsch — neue Rollen haben standardmäßig keine Superuser-Rechte; das wäre ein schwerwiegendes Sicherheitsloch."> Neue Rollen sind in PostgreSQL 18 automatisch Superuser</label>
+    </div>
+  </fieldset>
+</div>
+
+<h2>9. Datenbank, Schema und Rechte — die Kette vollständig</h2>
+<p>Wir legen eine eigene Datenbank an und geben sie der Rolle <code>app</code>.
+Der <strong>Owner</strong> einer Datenbank darf in ihr alles verwalten,
+einschließlich des Schemas <code>public</code>.</p>
+<pre><code><span class="cmt">-- als postgres in der Datenbank postgres</span>
+CREATE DATABASE blockchain OWNER app;</code></pre>
+<div class="callout achtung">
+  <span class="label">Achtung</span>
+  <code>CREATE DATABASE</code> ist eine Operation auf dem Cluster und darf
+  <strong>nicht</strong> in einem Transaktionsblock
+  (<code>BEGIN; …;</code>) laufen. Außerdem verbindet sie dich nicht
+  automatisch: Ab jetzt arbeitest du mit <code>\c blockchain</code> oder einer
+  neuen Verbindung mit <code>-d blockchain</code>.
+</div>
+<p>Jetzt legen wir als <code>app</code> eine Tabelle an — und geben der
+Gruppenrolle <code>leser</code> nur Leserechte. Die Rechte-Kette hat drei
+Stufen: Datenbank, Schema, Objekt.</p>
+<pre><code><span class="cmt">-- als app, verbunden mit blockchain</span>
+CREATE TABLE block (
+  id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  hash text NOT NULL
+);
+INSERT INTO block (hash) VALUES ('abc');
+
+<span class="cmt">-- als postgres, ebenfalls verbunden mit blockchain</span>
+GRANT CONNECT ON DATABASE blockchain TO leser;
+GRANT USAGE ON SCHEMA public TO leser;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO leser;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO leser;</code></pre>
+<p><strong>CONNECT</strong> erlaubt die Verbindung zur Datenbank.
+<strong>USAGE ON SCHEMA</strong> erlaubt, Objekte im Schema überhaupt
+aufzulösen — ohne dieses Recht bleibt ein Tabellen-Grant wirkungslos.
+<strong>CREATE ON SCHEMA</strong> (nicht an <code>leser</code> vergeben!)
+erlaubt das Anlegen neuer Objekte. Und die Sequenz-Rechte brauchst du für
+<code>INSERT</code>, weil <code>GENERATED … AS IDENTITY</code> im Hintergrund
+<code>nextval()</code> auf einer Sequenz aufruft.</p>
+<p>Ich teste das als <code>alice</code> (Mitglied von <code>leser</code>):</p>
+<pre><code>psql -h 192.168.21.33 -U alice -d blockchain
+<span class="out">SELECT * FROM block;
+ id | hash
+----+------
+  1 | abc
+
+INSERT INTO block (hash) VALUES ('x');
+ERROR:  permission denied for table block
+
+CREATE TABLE test (i int);
+ERROR:  permission denied for schema public</span></code></pre>
+<p>Lesen klappt, Schreiben und Anlegen scheitern. Als <code>postgres</code>
+siehst du die vergebenen Rechte in der Rechte-Übersicht. Für die Tabelle
+<code>block</code> steht dort in der Spalte <em>Access privileges</em>
+<code>app=arwdDxtm/app</code> und <code>leser=r/app</code>.</p>
+<pre><code>\dp block       <span class="cmt">-- Rechte auf die Tabelle block</span>
+\l blockchain   <span class="cmt">-- Datenbank, Owner und CONNECT-Rechte</span>
+\dn+            <span class="cmt">-- Schemas und USAGE-Rechte</span></code></pre>
+<p>Die Buchstaben im Grant bedeuten: <code>r</code> = SELECT,
+<code>a</code> = INSERT, <code>w</code> = UPDATE, <code>d</code> = DELETE,
+<code>D</code> = TRUNCATE, <code>x</code> = REFERENCES, <code>t</code> = TRIGGER,
+<code>m</code> = MAINTAIN. Hinter dem Schrägstrich steht der Grantor, also wer
+das Recht vergeben hat.</p>
+<div class="callout">
+  <span class="label">PUBLIC</span>
+  <code>PUBLIC</code> ist keine Rolle, die man anlegen muss, sondern ein
+  Pseudonym für <strong>alle Rollen</strong>. Standardmäßig hat jede Rolle
+  über <code>PUBLIC</code> <code>CONNECT</code> auf jede Datenbank und
+  <code>USAGE</code> auf das Schema <code>public</code>. Seit PostgreSQL 15
+  ist das Recht <code>CREATE</code> auf <code>public</code> nicht mehr an
+  <code>PUBLIC</code> vergeben — deshalb kann eine neue Rolle dort keine
+  Tabellen anlegen, bis sie es ausdrücklich bekommt.
+</div>
+<p>Rechte gelten nur für <em>bestehende</em> Objekte. Legt <code>app</code>
+morgen eine neue Tabelle an, hätte <code>leser</code> darauf zunächst kein
+Recht. Dafür gibt es <strong>Default Privileges</strong>:</p>
+<pre><code><span class="cmt">-- als postgres in blockchain</span>
+ALTER DEFAULT PRIVILEGES FOR ROLE app IN SCHEMA public
+  GRANT SELECT ON TABLES TO leser;</code></pre>
+<p>Wichtig ist <code>FOR ROLE app</code>: Die Regel gilt nur für Tabellen,
+die <code>app</code> künftig anlegt — nicht für Tabellen anderer Rollen und
+nicht rückwirkend für bestehende. Wer als <code>postgres</code> eine Tabelle
+anlegt, muss ihr die Rechte weiterhin einzeln geben.</p>
+<p>Mit <code>REVOKE</code> nimmst du Rechte wieder weg:</p>
+<pre><code>REVOKE INSERT, UPDATE, DELETE ON block FROM leser;
+REVOKE CONNECT ON DATABASE blockchain FROM PUBLIC;
+GRANT CONNECT ON DATABASE blockchain TO app, alice;</code></pre>
+<p>Nach dem <code>REVOKE CONNECT … FROM PUBLIC</code> kommt nur noch herein,
+wer ausdrücklich <code>CONNECT</code> hat — hier <code>app</code> als Owner,
+<code>leser</code> aus dem früheren Grant und <code>alice</code>. Wer weder
+eine solche Zeile noch eine Mitgliedschaft besitzt, scheitert schon beim
+Verbinden. Solche <code>GRANT</code>- und <code>REVOKE</code>-Befehle wirken
+sofort für neue Rechteprüfungen; ein Neustart des Dienstes ist dafür nie
+nötig. Das ist typisches Least-Privilege-Denken: nicht jedem alles erlauben
+und dann einschränken, sondern nur das Nötige gewähren.</p>
+<p>Zum Schluss ein Ausblick: Wenn nicht nur die Tabelle, sondern auch
+<em>welche Zeilen</em> eine Rolle sehen darf, gilt <strong>Row-Level
+Security (RLS)</strong>. Damit hängt man an eine Tabelle eine Policy, etwa
+„jede Schule sieht nur ihre eigenen Zeilen“, und PostgreSQL filtert
+automatisch — auch wenn <code>SELECT</code> auf der ganzen Tabelle erlaubt
+ist. RLS ist Stoff für später; heute kennen wir nur den Begriff und die
+Richtung.</p>
+
+<div class="quiz" data-titel="Quiz: grants-und-schema">
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Aussagen zu Schema- und Objektrechten sind richtig?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q18" value="0" data-richtig data-grund="Richtig — USAGE auf dem Schema erlaubt, Objekte darin aufzulösen; ohne USAGE nutzt auch ein Tabellenrecht nichts."> USAGE ON SCHEMA erlaubt das Auflösen von Objekten im Schema</label>
+      <label><input type="checkbox" name="km5-06-q18" value="1" data-richtig data-grund="Richtig — CREATE ON SCHEMA braucht man, um neue Objekte anzulegen; seit PostgreSQL 15 hat PUBLIC dieses Recht auf public nicht mehr."> CREATE ON SCHEMA erlaubt das Anlegen neuer Objekte</label>
+      <label><input type="checkbox" name="km5-06-q18" value="2" data-grund="Falsch — GRANT ... ON ALL TABLES IN SCHEMA erfasst nur die derzeit vorhandenen Tabellen; künftige brauchen Default Privileges."> GRANT SELECT ON ALL TABLES IN SCHEMA gilt automatisch für später angelegte Tabellen</label>
+      <label><input type="checkbox" name="km5-06-q18" value="3" data-richtig data-grund="Richtig — Identity-/Serial-Spalten nutzen Sequenzen; für INSERT braucht die Rolle USAGE auf der Sequenz, damit nextval() erlaubt ist."> Sequenzrechte werden für INSERT in Identity-Spalten gebraucht</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Was bewirkt <code>ALTER DEFAULT PRIVILEGES FOR ROLE app IN SCHEMA public GRANT SELECT ON TABLES TO leser;</code>?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q19" value="0" data-richtig data-grund="Richtig — Default Privileges wirken nur für Objekte, die die genannte Rolle FOR ROLE künftig in diesem Schema anlegt."> Künftige Tabellen, die app in public anlegt, sind für leser lesbar</label>
+      <label><input type="checkbox" name="km5-06-q19" value="1" data-grund="Falsch — Default Privileges sind nicht rückwirkend; für bestehende Tabellen braucht man GRANT ... ON ALL TABLES."> Auch alle bereits vorhandenen Tabellen werden jetzt für leser lesbar</label>
+      <label><input type="checkbox" name="km5-06-q19" value="2" data-grund="Falsch — ohne das genannte FOR ROLE gilt die Regel für den ausführenden Benutzer, nicht automatisch für Tabellen anderer Rollen."> Auch Tabellen, die postgres selbst anlegt, sind automatisch eingeschlossen</label>
+      <label><input type="checkbox" name="km5-06-q19" value="3" data-richtig data-grund="Richtig — ohne Default Privileges müsste man nach jeder neuen Tabelle von app erneut GRANT SELECT ON ... ausführen."> Ohne diese Regel müsste man nach jeder neuen Tabelle erneut GRANT ausführen</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Du bist als <code>postgres</code> mit der Datenbank <code>postgres</code> verbunden und führst dort <code>GRANT SELECT ON ALL TABLES IN SCHEMA public TO leser;</code> aus. Was ist die Folge?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q20" value="0" data-richtig data-grund="Richtig — der Grant gilt für die Tabellen der gerade verbundenen Datenbank postgres; in blockchain ändert sich nichts."> Die Rechte gelten nur in der Datenbank postgres, nicht in blockchain</label>
+      <label><input type="checkbox" name="km5-06-q20" value="1" data-grund="Falsch — Rollen sind cluster-weit, aber Rechte an Tabellen sind es nicht; sie gehören zur jeweiligen Datenbank."> Die Rechte gelten cluster-weit und damit auch in blockchain</label>
+      <label><input type="checkbox" name="km5-06-q20" value="2" data-grund="Falsch — der Befehl läuft fehlerfrei; postgres ist nur die falsche Zieldatenbank für diese Absicht."> Der Befehl bricht mit einem Fehler ab, weil postgres eine Wartungsdatenbank ist</label>
+      <label><input type="checkbox" name="km5-06-q20" value="3" data-grund="Falsch — Rollen sind cluster-weit bekannt; leser muss für einen Grant in blockchain nicht neu angelegt werden."> Der Befehl scheitert, weil die Rolle leser in postgres nicht existiert</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Aussagen über <code>PUBLIC</code> und <code>REVOKE</code> sind richtig?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q21" value="0" data-richtig data-grund="Richtig — PUBLIC ist ein Pseudonym für alle Rollen; ein GRANT an PUBLIC gilt damit für jedes Konto."> PUBLIC steht für alle Rollen und muss nicht angelegt werden</label>
+      <label><input type="checkbox" name="km5-06-q21" value="1" data-richtig data-grund="Richtig — standardmäßig hat PUBLIC CONNECT auf jede Datenbank; mit REVOKE CONNECT ... FROM PUBLIC schränkt man die Anmeldung auf ausdrücklich berechtigte Rollen ein."> Standardmäßig hat PUBLIC CONNECT auf jede Datenbank</label>
+      <label><input type="checkbox" name="km5-06-q21" value="2" data-grund="Falsch — REVOKE betrifft die Berechtigung anderer Rollen; der Owner app behält seine Rechte und kann sich weiter verbinden."> REVOKE CONNECT FROM PUBLIC sperrt auch den Owner aus</label>
+      <label><input type="checkbox" name="km5-06-q21" value="3" data-richtig data-grund="Richtig — REVOKE entfernt das Recht an der Rolle leser; ein unabhängig davon bestehendes direktes Recht oder eine andere Rolle bleibt unberührt."> REVOKE nimmt das Recht der Rolle leser, nicht ein direktes Recht von alice</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Wozu dient Row-Level Security (RLS)?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q22" value="0" data-grund="Falsch — RLS verschlüsselt nichts auf der Platte; es filtert Zeilen anhand von Policies bei der Abfrage."> RLS verschlüsselt die Zeilen auf der Festplatte</label>
+      <label><input type="checkbox" name="km5-06-q22" value="1" data-richtig data-grund="Richtig — RLS beschränkt pro Rolle die sichtbaren oder änderbaren Zeilen über Policies, auch wenn die Tabellenrechte weiter reichen."> RLS beschränkt Zeilen pro Rolle über Policies</label>
+      <label><input type="checkbox" name="km5-06-q22" value="2" data-grund="Falsch — RLS ist eine Ergänzung zu GRANT, kein Ersatz für die Anmeldeprüfung in pg_hba.conf."> RLS ersetzt pg_hba.conf bei der Anmeldung</label>
+      <label><input type="checkbox" name="km5-06-q22" value="3" data-grund="Falsch — RLS gibt es in PostgreSQL (und anderen Server-DBMS), nicht in SQLite."> RLS gibt es nur in SQLite</label>
+    </div>
+  </fieldset>
+</div>
+
+<h2>10. Werkzeuge 2026: pgAdmin 4, DBeaver und Verwandte</h2>
+<p>Du kennst DBeaver — das ist ein guter Alltags-Client. Für PostgreSQL gibt
+es aber ein eigenes offizielles Administrationswerkzeug, das der Installer
+gleich mitbringt: <strong>pgAdmin 4</strong>. Es ist kostenlos (PostgreSQL
+License) und auf Windows, macOS und Linux verfügbar.</p>
+<p>Die Landschaft lässt sich nach Aufgabe sortieren. Kein Werkzeug ist für
+alles „das beste“; die Frage ist, ob du administrierst, Abfragen schreibst
+oder ein Skript automatisierst.</p>
+<table>
+  <tr><th>Werkzeug</th><th>Art / Lizenz</th><th>Stärke</th><th>Gut für</th></tr>
+  <tr><td><strong>pgAdmin 4</strong></td><td>offiziell vom PostgreSQL-Projekt, kostenlos (PostgreSQL License)</td><td>Objektbaum, Rollen- und Rechteverwaltung, Grant Wizard, Backup/Restore, Query Tool, ERD, Query-Plan; beim EDB-Installer als Komponente dabei</td><td>Server administrieren, Rechte setzen, Backup ziehen</td></tr>
+  <tr><td><strong>DBeaver Community</strong></td><td>kostenlos, Open Source (Apache 2.0); Pro-Variante kostenpflichtig</td><td>ein Client für über hundert Datenbanksysteme, SQL-Editor, Daten-Grid, ER-Diagramme</td><td>Alltag über mehrere DB-Systeme hinweg</td></tr>
+  <tr><td><strong>DataGrip</strong></td><td>JetBrains, kommerziell (für nicht-kommerzielle Nutzung frei)</td><td>starke SQL-IDE mit Refactoring, Code-Vervollständigung, Schema-Vergleich</td><td>wer täglich viel SQL schreibt</td></tr>
+  <tr><td><strong>Beekeeper Studio</strong></td><td>Community-Edition kostenlos, Pro kostenpflichtig</td><td>aufgeräumte, moderne GUI für PostgreSQL, MySQL, SQLite u. a.</td><td>schneller, einfacher Einstieg</td></tr>
+  <tr><td><strong>HeidiSQL</strong></td><td>kostenlos, Open Source (GPL), Windows-Tradition</td><td>leichtgewichtig, Tabellen bearbeiten, Benutzerrechte, Export</td><td>Windows-Nutzer, die wenig installieren wollen</td></tr>
+  <tr><td><strong>TablePlus</strong></td><td>kommerziell, Testversion/Einmalkauf</td><td>sehr schnelle native Oberfläche</td><td>wer eine schlanke Desktop-App mag</td></tr>
+  <tr><td><strong>Adminer</strong></td><td>kostenlos, eine einzelne PHP-Datei</td><td>Web-Oberfläche ohne Installation auf dem Client</td><td>kurz auf einem Server nachsehen</td></tr>
+  <tr><td><strong>psql</strong></td><td>offizielles Kommandozeilenwerkzeug, im Installer enthalten</td><td>skriptbar, <code>-c</code>, Meta-Befehle wie <code>\du</code>, <code>\dp</code>, <code>\d</code>; <code>pg_dump</code>/<code>pg_restore</code> für Backups</td><td>Automatisierung, reproduzierbare Befehle, Fehlersuche</td></tr>
+  <tr><td><strong>VS Code PostgreSQL-Extension</strong></td><td>Microsoft, Vorschau-Erweiterung</td><td>SQL im Editor mit Verbindung und Ergebnistabelle</td><td>schnell im gewohnten Editor arbeiten</td></tr>
+</table>
+<div class="callout">
+  <span class="label">Merke</span>
+  <strong>pgAdmin 4</strong> ist die Antwort auf „gibt es ein PostgreSQL-Admin-Tool
+  für Windows?“ — es ist das offizielle Werkzeug und wird beim Installer
+  mitgeliefert. <strong>DBeaver</strong> bleibt eine gute Wahl als
+  Alltags-Client; viele nutzen beides parallel: pgAdmin für Rollen, Rechte,
+  Backup und Konfiguration, DBeaver oder <code>psql</code> für Abfragen.
+</div>
+<div class="callout achtung">
+  <span class="label">Nicht mehr verwenden</span>
+  <strong>Azure Data Studio</strong> wurde von Microsoft am 28. Februar 2026
+  endgültig eingestellt und erhält keine Updates oder Sicherheitskorrekturen
+  mehr. Wenn ein älteres Tutorial es noch empfiehlt: nicht installieren.
+  <strong>pgAdmin III</strong> ist ebenfalls Altbestand; aktuell ist
+  pgAdmin 4 (Version 9.x).
+</div>
+<p>Für die Praxis in dieser Lektion reichen drei Werkzeuge: <code>psql</code>
+für die klaren, abschreibbaren Befehle; pgAdmin 4, um Rollen, Rechte und
+Verbindungen mit der Maus zu sehen; und DBeaver, wenn du deine gewohnte
+Oberfläche weiterverwenden willst. <code>pg_dump</code> ist übrigens das
+Werkzeug für den Beleg zur letzten Aufgabe: ein logischer Dump einer
+Datenbank — mit <code>pg_dump -h … -U … -d blockchain -f dump.sql</code>.</p>
+
+<div class="quiz" data-titel="Quiz: werkzeuge">
+  <fieldset class="frage">
+    <legend class="frage-text">Welches ist das offizielle PostgreSQL-Administrationswerkzeug, das der Windows-Installer mitliefert?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q23" value="0" data-grund="Falsch — DBeaver Community ist ein guter universeller Client, aber nicht das offizielle PostgreSQL-Werkzeug und nicht fester Bestandteil des Installers."> DBeaver Community</label>
+      <label><input type="checkbox" name="km5-06-q23" value="1" data-richtig data-grund="Richtig — pgAdmin 4 ist das offizielle Projekt der PostgreSQL-Gemeinschaft und wird im EDB-Installer als Komponente angeboten."> pgAdmin 4</label>
+      <label><input type="checkbox" name="km5-06-q23" value="2" data-grund="Falsch — DataGrip ist eine kommerzielle JetBrains-SQL-IDE, kein Bestandteil des PostgreSQL-Installers."> DataGrip</label>
+      <label><input type="checkbox" name="km5-06-q23" value="3" data-grund="Falsch — Azure Data Studio ist seit dem 28. Februar 2026 eingestellt und war kein PostgreSQL-eigenes Admin-Tool."> Azure Data Studio</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Aussagen über die Werkzeuge sind richtig?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q24" value="0" data-richtig data-grund="Richtig — pgAdmin 4 hat unter anderem einen Grant Wizard und eine Rollenverwaltung speziell für PostgreSQL."> pgAdmin 4 bietet Rollenverwaltung und einen Grant Wizard</label>
+      <label><input type="checkbox" name="km5-06-q24" value="1" data-richtig data-grund="Richtig — DBeaver Community ist frei und unterstützt viele Datenbanksysteme in einem Client."> DBeaver Community ist kostenlos und verbindet viele DB-Systeme</label>
+      <label><input type="checkbox" name="km5-06-q24" value="2" data-richtig data-grund="Richtig — DataGrip ist JetBrains' SQL-IDE mit starkem Editor und Schema-Werkzeugen; sie ist kommerziell und für nicht-kommerzielle Nutzung frei."> DataGrip ist eine SQL-IDE von JetBrains</label>
+      <label><input type="checkbox" name="km5-06-q24" value="3" data-grund="Falsch — Azure Data Studio wurde am 28. Februar 2026 eingestellt und erhält keine Sicherheitsupdates mehr."> Azure Data Studio ist 2026 die aktuelle Empfehlung von Microsoft</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Zuordnung von Werkzeug und Aufgabe ist sinnvoll?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q25" value="0" data-richtig data-grund="Richtig — psql mit -c oder als Skript ist reproduzierbar und eignet sich für wiederholbare Setups und Automatisierung."> psql für Skripte und wiederholbare Befehlsfolgen</label>
+      <label><input type="checkbox" name="km5-06-q25" value="1" data-richtig data-grund="Richtig — pg_dump erzeugt einen logischen Backup-Dump einer Datenbank, z. B. für die Abgabe der Blockchain-Datenbank."> pg_dump für einen logischen Backup-Dump</label>
+      <label><input type="checkbox" name="km5-06-q25" value="2" data-richtig data-grund="Richtig — pgAdmin 4 zeigt Rollen, Rechte und Backups in einer Oberfläche und ist dafür der schnellste Weg mit der Maus."> pgAdmin 4 für Rollen, Rechte und Backup per Oberfläche</label>
+      <label><input type="checkbox" name="km5-06-q25" value="3" data-grund="Falsch — HeidiSQL ist ein Datenbank-Client für Windows, kein PostgreSQL-Server; das verwechselt Client und Server."> HeidiSQL ist ein PostgreSQL-Server für Windows</label>
+    </div>
+  </fieldset>
+</div>
+
+<h2>11. Jetzt du!</h2>
+<ol>
+  <li><strong>Vorhersage (zuerst notieren!):</strong> Dein Server steht noch auf
+  <code>listen_addresses = localhost</code>, die Firewall-Regel für 5432 ist
+  noch nicht gesetzt, <code>pg_hba.conf</code> enthält nur die
+  <code>127.0.0.1</code>-Zeile. Welche Fehlermeldung erwartet deine
+  Sitznachbarin bei <code>Test-NetConnection</code> und welche bei
+  <code>psql</code>, wenn du nur <em>eines</em> der drei Tore öffnest?</li>
+  <li><strong>Ausführen:</strong> Öffne pgAdmin 4, verbinde dich lokal als
+  <code>postgres</code> und lege die Rollen <code>leser</code> (NOLOGIN),
+  <code>schreiber</code> (NOLOGIN) und <code>alice</code> (LOGIN, Passwort)
+  an. Vergib <code>leser</code> an <code>alice</code> und prüfe mit
+  <code>\du</code> in psql, welche Attribute jede Rolle hat.</li>
+  <li><strong>Übertragen:</strong> Verbinde dich von einem zweiten Rechner mit
+  <code>psql</code> als <code>alice</code> auf die Datenbank
+  <code>blockchain</code>. Notiere für jede Fehlermeldung, welches der drei
+  Tore noch fehlt.</li>
+</ol>
+
+<h2>12. Typische Fehler</h2>
+<p>Die meisten Fehlschläge lassen sich einer dieser Zeilen zuordnen:</p>
+<table>
+  <tr><th>Symptom</th><th>Ursache</th><th>Abhilfe</th></tr>
+  <tr><td><code>Connection refused</code> sofort</td><td>Dienst aus oder <code>listen_addresses</code> noch <code>localhost</code></td><td>Dienst starten, <code>listen_addresses</code> ändern, <strong>neu starten</strong></td></tr>
+  <tr><td>Timeout, <code>TcpTestSucceeded : False</code></td><td>Firewall blockt oder WLAN isoliert Clients</td><td>Firewall-Regel prüfen; AP-Isolation mit Ping testen</td></tr>
+  <tr><td><code>FATAL: kein pg_hba.conf-Eintrag …</code></td><td>TCP kommt an, aber keine passende Zeile (oder kein Reload)</td><td>Zeile ergänzen, <code>SELECT pg_reload_conf();</code></td></tr>
+  <tr><td><code>FATAL: password authentication failed</code></td><td>Regel passt, Passwort oder Rollenname falsch</td><td>Passwort mit <code>ALTER ROLE … PASSWORD</code> neu setzen</td></tr>
+  <tr><td><code>FATAL: role "…" does not exist</code></td><td>Tippfehler oder falscher Cluster/Port</td><td>Rolle mit <code>\du</code> prüfen; Rollen sind pro Cluster</td></tr>
+  <tr><td><code>permission denied for schema public</code></td><td>Rolle darf im Schema nichts anlegen (CREATE fehlt)</td><td><code>GRANT CREATE ON SCHEMA public TO …</code> oder Schema-Owner setzen</td></tr>
+  <tr><td><code>permission denied for table …</code></td><td>Tabellen- oder Sequenz-Grant fehlt; neues Objekt ohne Default Privileges</td><td><code>GRANT</code> bzw. <code>ALTER DEFAULT PRIVILEGES</code></td></tr>
+</table>
+<p>Dazu fünf Denkfehler mit Anti-Beispielen:</p>
+<ul>
+  <li><strong>„Hauptsache Firewall auf, den Rest regelt PostgreSQL.“</strong>
+  <em>Anti-Beispiel:</em> <code>listen_addresses = '*'</code> plus Firewall-Regel
+  für <code>Any</code>, aber <code>pg_hba.conf</code> mit
+  <code>trust</code> — dann darf jedes Gerät im Netz ohne Passwort als
+  <code>postgres</code> arbeiten.</li>
+  <li><strong>„Ein Reload nach jeder Änderung.“</strong> <em>Anti-Beispiel:</em>
+  Nach <code>ALTER SYSTEM SET listen_addresses</code> nur
+  <code>SELECT pg_reload_conf()</code> aufrufen und warten — der Wert bleibt
+  <code>localhost</code>, weil ein Neustart nötig ist.</li>
+  <li><strong>„Rolle angelegt, also darf sie rein.“</strong> <em>Anti-Beispiel:</em>
+  <code>CREATE ROLE alice LOGIN;</code> und verbinden — ohne
+  <code>pg_hba</code>-Eintrag scheitert es schon an der Anmeldung, und ohne
+  <code>GRANT</code> danach an der Tabelle.</li>
+  <li><strong>„GRANT in der Datenbank postgres reicht für alle.“</strong>
+  <em>Anti-Beispiel:</em> In <code>postgres</code> Tabellenrechte vergeben und
+  sich dann über <code>permission denied</code> in <code>blockchain</code>
+  wundern — GRANT gilt nur in der verbundenen Datenbank.</li>
+  <li><strong>„Der Superuser ist der normale Benutzer.“</strong>
+  <em>Anti-Beispiel:</em> Die App verbindet sich als <code>postgres</code>,
+  weil es „eh schon funktioniert“ — ein Fehler in der App hat dann alle
+  Rechte. Anwendungen nutzen eine eigene Rolle ohne <code>SUPERUSER</code>.</li>
+</ul>
+
+<div class="quiz" data-titel="Quiz: diagnostik">
+  <fieldset class="frage">
+    <legend class="frage-text">Ordne die Symptome zu — welche Aussagen sind richtig?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q26" value="0" data-richtig data-grund="Richtig — Connection refused sofort bedeutet, dass kein Prozess an dieser Adresse/Port lauscht: Dienst prüfen und listen_addresses kontrollieren."> Connection refused sofort: Dienst oder listen_addresses prüfen</label>
+      <label><input type="checkbox" name="km5-06-q26" value="1" data-richtig data-grund="Richtig — ein Timeout heißt, die Pakete kommen nicht durch: Firewall-Regel oder WLAN-Client-Isolation prüfen."> Timeout trotz richtiger IP: Firewall oder WLAN-Isolation prüfen</label>
+      <label><input type="checkbox" name="km5-06-q26" value="2" data-grund="Falsch — role does not exist bedeutet, dass die Rolle im Cluster fehlt oder der Name falsch ist; ein falsches Passwort meldet password authentication failed."> role does not exist: Passwort der Rolle ist falsch</label>
+      <label><input type="checkbox" name="km5-06-q26" value="3" data-richtig data-grund="Richtig — seit PostgreSQL 15 hat PUBLIC kein CREATE mehr auf public; für CREATE TABLE braucht die Rolle das Recht ausdrücklich."> permission denied for schema public beim CREATE: CREATE ON SCHEMA fehlt</label>
+    </div>
+  </fieldset>
+  <fieldset class="frage">
+    <legend class="frage-text">Welche Änderung braucht welchen Schritt?</legend>
+    <div class="optionen">
+      <label><input type="checkbox" name="km5-06-q27" value="0" data-richtig data-grund="Richtig — listen_addresses wird nur beim Serverstart gelesen; ein Dienst-Neustart ist nötig."> listen_addresses ändern: PostgreSQL-Dienst neu starten</label>
+      <label><input type="checkbox" name="km5-06-q27" value="1" data-richtig data-grund="Richtig — pg_hba.conf wird bei einem Reload neu gelesen; ein Neustart ist nicht nötig und unnötig störend."> pg_hba.conf ändern: Reload mit SELECT pg_reload_conf();</label>
+      <label><input type="checkbox" name="km5-06-q27" value="2" data-richtig data-grund="Richtig — Firewall-Regeln wirken sofort auf neue Verbindungen; PostgreSQL muss dafür nicht neu gestartet werden."> Firewall-Regel ändern: kein PostgreSQL-Neustart nötig</label>
+      <label><input type="checkbox" name="km5-06-q27" value="3" data-richtig data-grund="Richtig — GRANT und REVOKE ändern den Systemkatalog und wirken sofort für neue Rechteprüfungen; ein Dienst-Neustart ist dafür nicht nötig."> GRANT SELECT ausführen: wirkt sofort ohne Neustart</label>
+    </div>
+  </fieldset>
+</div>
+
+<h2>13. Zusammenfassung</h2>
+<table>
+  <tr><th>Tor</th><th>Datei / Ort</th><th>Prüfung</th><th>Wirksam ab</th></tr>
+  <tr><td><strong>1 Dienst lauscht</strong></td><td><code>listen_addresses</code> in <code>postgresql.auto.conf</code>/<code>postgresql.conf</code></td><td><code>Get-NetTCPConnection -LocalPort 5432 -State Listen</code></td><td>Dienst-Neustart</td></tr>
+  <tr><td><strong>2 Firewall</strong></td><td>Windows Defender Firewall, eingehende Regel TCP 5432</td><td><code>Test-NetConnection &lt;ip&gt; -Port 5432</code> vom Client</td><td>sofort</td></tr>
+  <tr><td><strong>3 Anmeldung</strong></td><td><code>pg_hba.conf</code> + Rolle/Passwort + <code>GRANT</code></td><td><code>psql -h &lt;ip&gt; -U &lt;rolle&gt; -d &lt;db&gt;</code></td><td>Reload für <code>pg_hba</code>, <code>GRANT</code> sofort</td></tr>
+</table>
+<table>
+  <tr><th>Frage</th><th>SQLite</th><th>PostgreSQL</th></tr>
+  <tr><td>Wo liegen die Daten?</td><td>eine Datei</td><td>Datenbanken in einem Cluster (Dienst auf Port 5432)</td></tr>
+  <tr><td>Wie ordnet man Objekte?</td><td>Datei → Tabellen</td><td>Datenbank → Schema → Objekt</td></tr>
+  <tr><td>Wer darf was?</td><td>Dateisystemrechte des Betriebssystems</td><td>Rollen (cluster-weit) + <code>GRANT</code> an Objekten einer Datenbank</td></tr>
+  <tr><td>Rolle vs. User</td><td>gibt es nicht</td><td>Rolle ist alles; User = Rolle mit <code>LOGIN</code>; ohne <code>LOGIN</code> Gruppenrolle</td></tr>
+  <tr><td>Netzwerkfreigabe</td><td>Datei freigeben (SMB o. ä.)</td><td>drei Tore: <code>listen_addresses</code>, Firewall, <code>pg_hba.conf</code></td></tr>
+</table>
+<p><strong>Eselsbrücke:</strong> „Erst lauschen, dann durchlassen, dann anmelden,
+dann erlauben.“ — und Rollen gelten im ganzen Cluster, Rechte nur dort, wo
+sie vergeben wurden.</p>
+<p><strong>Ausblick:</strong> Die Rechte-Konzepte dieses Tages (Rollen,
+Gruppenrollen, <code>GRANT</code>/<code>REVOKE</code>, Least Privilege) sind
+die Grundlage für den Betrieb jeder Anwendung — und für Row-Level-Security in
+größeren Systemen. Wie eine Anwendung selbst mit Benutzern und Rechten umgeht,
+zeigt KM6 mit Prisma und der Query API.</p>
+
+<hr>
+
+<h2>Aufgabe</h2>
+<p>Die drei Beispiele stehen in <a href="aufgabe.md">aufgabe.md</a> im selben
+Ordner: eine komplette Freigabe mit Rollen und Rechten, ein Selbsttest im
+WÜ-Format und der Transfer auf eine zweite Datenbank.</p>
+<ol>
+  <li><strong>Beispiel 1:</strong> Deinen PostgreSQL-Server für das
+  Klassenzimmer-Subnetz freigeben (Dienst, Firewall, <code>pg_hba.conf</code>),
+  Rollen <code>leser</code>/<code>schreiber</code> und <code>app_user</code>
+  anlegen, Rechte vergeben, einen verweigerten Zugriff belegen und die
+  Freigabe wieder aufräumen.</li>
+  <li><strong>Beispiel 2:</strong> Drei Fragen mit je vier Aussagen im
+  WÜ-Format bewerten — alle zutreffenden ankreuzen, mit Musterlösung.</li>
+  <li><strong>Beispiel 3:</strong> Eine zweite Datenbank auf demselben Cluster
+  mit einem Rollenmodell für Lehrer/Schüler entwerfen und die Rechte
+  begründen.</li>
+</ol>
+<p>Abgabe nach Vorgabe deiner Lehrperson (Markdown mit Befehlen, Ausgaben und
+Begründungen).</p>
+
+<details class="lehrplan">
+  <summary>Lehrplan &amp; Einordnung</summary>
+  <ul>
+    <li><strong>Lehrplan:</strong> INFI (HWII), Anlage 1.24 — KM5
+    „Datenbanken: komplexe Abfragen, Optimierung, Benutzerverwaltung“.
+    Schwerpunkt: <strong>Benutzerverwaltung/DCL</strong> (Rollen,
+    <code>GRANT</code>/<code>REVOKE</code>), das in SQLite nicht abbildbar
+    ist und deshalb an PostgreSQL gezeigt wird. Ergänzend: Betriebssicht auf
+    Datenbanken (Dienst, Netzwerk, Zugriffsschutz).</li>
+    <li><strong>Voraussetzungen:</strong> Installation als Windows-Dienst und
+    lokale Verbindung mit <code>psql</code> (<code>POSTGRES-WINDOWS.md</code>);
+    SQL-Grundlagen (CRUD, DDL) aus KM3/KM4/KM5.</li>
+    <li><strong>Quellen:</strong> PostgreSQL-18-Dokumentation
+    (Verbindungseinstellungen, <code>pg_hba.conf</code>, Rollen und Rechte);
+    Microsoft-Dokumentation zu Windows Defender Firewall und
+    <code>New-NetFirewallRule</code>; Tool-Übersicht Stand Dezember 2026
+    (pgAdmin 4, DBeaver, DataGrip, Beekeeper Studio, HeidiSQL, TablePlus,
+    Adminer; Azure Data Studio retired 28.02.2026). Die SQL-Befehle und
+    Ausgaben wurden gegen einen temporären PostgreSQL-18-Cluster geprüft.</li>
+    <li><strong>Runtime:</strong> PostgreSQL 18 unter Windows; <code>psql</code>
+    und pgAdmin 4 aus dem EDB-Installer; DBeaver Community als Alltags-Client.
+    Kein lauffähiges Beispielprojekt — die Lektion ist eine
+    Konfigurations- und Administrationslesson.</li>
+  </ul>
+</details>
+
+<footer class="navi">
+  <p>Referenz: <a href="https://github.com/georgernstgraf/GRG-INFI/blob/main/GLOSSAR.md">Glossar</a> ·
+  Installation: <a href="https://github.com/georgernstgraf/GRG-INFI/blob/main/POSTGRES-WINDOWS.md">POSTGRES-WINDOWS.md</a> ·
+  Aufgabe: <a href="aufgabe.md">aufgabe.md</a> ·
+  <a href="../../index.html">alle Lektionen</a></p>
+</footer>
+</body>
+</html>
