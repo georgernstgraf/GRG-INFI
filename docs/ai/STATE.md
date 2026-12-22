@@ -4,9 +4,11 @@ Current status as of 2026-12-22.
 
 ## Current Focus
 
-**KM5-06 PostgreSQL-Server unter Windows (2026-12-22, Issue #27):** Prepared
-Lesson `unterricht/KM5-06-postgres-server-windows/` (90 min, 8 Lernquizze /
-27 Fragen Format 2.1, `aufgabe.md` Beispiel 1–3, kein Beispielprojekt).
+**KM5-06 PostgreSQL-Server unter Windows (2026-12-22, Issues #27/#28):**
+Prepared Lesson `unterricht/KM5-06-postgres-server-windows/` (90 min, 9 Lernquizze /
+29 Fragen Format 2.1, `aufgabe.md` Beispiel 1–3, kein Beispielprojekt;
+Nachtrag #28: Abschnitt 10 „Chinook-Import SQLite → PostgreSQL mit DBeaver“,
+Identity-Nachrüstung, 2 Quizze).
 Inhalt: SQLite-Denken → Cluster/Datenbank/Schema/Rolle, Windows-Dienst,
 `listen_addresses`, Windows-Firewall (Subnetz-Regel), `pg_hba.conf`, Rollen vs.
 User, Gruppenrollen, `GRANT`/`REVOKE`, Default Privileges, PUBLIC, RLS-Ausblick,

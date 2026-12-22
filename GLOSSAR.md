@@ -219,6 +219,19 @@ ein Kopieren der Datenbankdateien“.
 endgültig eingestellt; keine Updates oder Sicherheitskorrekturen mehr.
 *Meiden*: „aktuelle Empfehlung für PostgreSQL unter Windows“.
 
+**Identity-Spalte** — Primärschlüsselspalte, deren Wert der Server automatisch
+aus einer Sequenz vergibt (`GENERATED ... AS IDENTITY`); PostgreSQLs Gegenstück
+zu SQLite `INTEGER PRIMARY KEY`/`AUTOINCREMENT`. Nach einem Import aus SQLite
+muss sie ergänzt und die Sequenz auf `max + 1` gesetzt werden (`RESTART WITH`).
+*Meiden*: „Identity ist ein eigener Datentyp“.
+
+**Datenmigration (SQLite → PostgreSQL)** — Umwandlung von Schema und Daten
+einer SQLite-Datei in eine PostgreSQL-Datenbank, z. B. mit DBeaver
+(`Export Data` → Ziel `Database`). Typen, Klammer-Namen und Auto-Increment
+werden nicht 1:1 übernommen; großgeschriebene Tabellennamen (`"Track"`) müssen
+in SQL zitiert werden. *Meiden*: „SQLite-Datei in PostgreSQL öffnen“ —
+PostgreSQL liest das SQLite-Dateiformat nicht.
+
 ## Blockchain und verteilte Datenbanken (SA-01, Anschluss KM5/KM9)
 
 **Blockchain** — Append-only-Kette von Blöcken, in der jeder Block den Hash
