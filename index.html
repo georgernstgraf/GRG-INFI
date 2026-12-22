@@ -19,32 +19,17 @@
   <span class="label">So funktioniert's</span>
   Klicke eine Lektion an. Am Ende jeder Lektion findest du den Link zur nächsten.
   Mit dem Button oben rechts schaltest du zwischen <strong>Hell</strong> und <strong>Dunkel</strong>.
+  Das <strong>☰</strong> öffnet die Navigation über alle Lektionen,
+  auf Lesson-Seiten öffnet <strong>≡</strong> das Inhaltsverzeichnis der aktuellen Seite.
 </div>
 
-<h2>3. Jahrgang — Wintersemester (KM5)</h2>
-<table>
-  <tr><th>#</th><th>Lektion</th><th>Worum geht's</th></tr>
-  <tr><td>KM5-04</td><td><a href="unterricht/KM5-04-wiederholung-diagnose/lesson.html">Wiederholung Jg II &amp; Diagnose</a></td><td>Self-JOIN, <code>COUNT(*)</code> vs. <code>COUNT(spalte)</code>, WHERE vs. HAVING</td></tr>
-  <tr><td>KM5-01</td><td><a href="unterricht/KM5-01-nodejs-prisma/lesson.html">Node.js + Prisma 7 (Einstieg)</a></td><td>Werkzeugkette, Schema, erste Prisma-Queries</td></tr>
-  <tr><td>KM5-05</td><td><a href="unterricht/KM5-05-drizzle-orm/lesson.html">Drizzle ORM — typsicherer Datenbankzugriff</a></td><td>TypeScript-Schema, typsichere Queries, erzeugtes SQL lesen (<code>toSQL()</code>)</td></tr>
-  <tr><td>KM5-02</td><td><a href="unterricht/KM5-02-normalisierung/lesson.html">Normalisierung 1NF–3NF</a></td><td>Anomalien, 1NF &amp; 2NF gründlich, 3NF; Fehlersuche + Aufgabe</td></tr>
-  <tr><td>KM5-03</td><td><a href="unterricht/KM5-03-unterabfragen-eins/lesson.html">Unterabfragen I — Skalar, Zeile, Tabelle</a></td><td>Subqueries in WHERE/SELECT/FROM, Alias- &amp; Skalar-Regeln</td></tr>
-  <tr><td>KM5-06</td><td><a href="unterricht/KM5-06-postgres-server-windows/lesson.html">PostgreSQL-Server unter Windows</a></td><td>Dienst &amp; <code>listen_addresses</code>, Windows-Firewall, <code>pg_hba.conf</code>, Rollen vs. User, <code>GRANT</code>/<code>REVOKE</code>, Werkzeuge (pgAdmin 4, DBeaver …)</td></tr>
-</table>
-
-<h2>3. Jahrgang — Sommersemester (KM6)</h2>
-<table>
-  <tr><th>#</th><th>Lektion</th><th>Worum geht's</th></tr>
-  <tr><td>KM6-01</td><td><a href="unterricht/KM6-01-prisma-werkzeuge/lesson.html">Prisma 7 — Werkzeuge &amp; Migrations</a></td><td>CLI, <code>migrate</code>, <code>db pull</code>, Studio</td></tr>
-  <tr><td>KM6-02</td><td><a href="unterricht/KM6-02-prisma-query-api/lesson.html">Prisma 7 — Query API &amp; CRUD</a></td><td><code>create</code>/<code>find*</code>/<code>update</code>/<code>upsert</code>/<code>delete</code>, Aggregate, <code>$transaction</code></td></tr>
-</table>
-
-<h2>Schulautonom — Querschnitt (SA)</h2>
-<table>
-  <tr><th>#</th><th>Lektion</th><th>Worum geht's</th></tr>
-  <tr><td>SA-01</td><td><a href="unterricht/SA-01-blockchain-als-datenbank/lesson.html">Blockchain als Datenbank</a></td><td>Append-only Ledger, Hash-Kette &amp; Merkle-Wurzel, Konsens, Angriffe, Krypto-Diebstähle</td></tr>
-  <tr><td>SA-02</td><td><a href="unterricht/SA-02-facebook-datenbank/lesson.html">Die Datenbank hinter Facebook</a></td><td>10 Milliarden Reads/s, Sharding &amp; Lokalität, MyRocks, TAO, ZippyDB, wo Locking passiert, Leases</td></tr>
-</table>
+<!-- Die Liste rendert assets/nav.js aus dem Manifest assets/lessons.js
+     (Single Source of Truth #29) — ohne JavaScript bleibt der Hinweis stehen. -->
+<div id="lesson-index">
+  <p class="cmt">Die Lektionsliste wird von <code>assets/nav.js</code> aus dem
+  Manifest <code>assets/lessons.js</code> gerendert — ohne JavaScript bleibt
+  diese Stelle leer.</p>
+</div>
 
 <h2>Referenz</h2>
 <table>
